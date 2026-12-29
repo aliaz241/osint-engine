@@ -1,0 +1,118 @@
+<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSINT Console — موتور اوسینت</title><style>
+:root{color-scheme:dark;--bg:#0a0a0c;--panel:rgba(255,255,255,.05);--panel2:rgba(255,255,255,.08);--t:#f5f5f7;--m:#a1a1a6;--line:rgba(255,255,255,.12);--green:#30d158;--yellow:#ffd60a;--red:#ff453a;--blue:#64d2ff}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system;background:var(--bg);color:var(--t)}
+.layout{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+aside{border-inline-end:1px solid var(--line);padding:20px;background:rgba(255,255,255,.03);backdrop-filter:blur(18px);position:sticky;top:0;height:100vh;overflow:auto}
+.logo{font-size:26px;font-weight:900;letter-spacing:-.5px}.logo span{color:var(--green)}
+.nav button{display:block;width:100%;text-align:right;background:transparent;color:var(--t);border:0;padding:12px 14px;border-radius:14px;font:inherit;font-weight:700;cursor:pointer;margin:4px 0}
+.nav button.on{background:var(--panel2);outline:1px solid var(--line)}
+main{padding:22px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:30px;margin:0;letter-spacing:-.5px}.sub{color:var(--m)}
+.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;margin-top:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:18px;backdrop-filter:blur(16px);min-width:0}
+.card h2{margin:0 0 12px;font-size:17px}.card h3{margin:14px 0 8px;font-size:14px;color:var(--m)}
+input{width:100%;padding:13px;border-radius:14px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--t);font:inherit;margin:6px 0}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button.go{background:var(--green);color:#04150a;border:0;border-radius:99px;padding:13px 26px;font:inherit;font-weight:900;cursor:pointer}
+button.ghost{background:transparent;color:var(--t);border:1px solid var(--line);border-radius:99px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer}
+.bar{height:8px;background:var(--line);border-radius:99px;overflow:hidden;margin:12px 0}.bar i{display:block;height:100%;width:0;background:var(--green);transition:.4s}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px}
+.stat{background:var(--panel2);border-radius:18px;padding:14px;text-align:center}.stat b{font-size:26px;display:block}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top;word-break:break-word}
+.tag{font-size:11px;padding:2px 9px;border-radius:99px;font-weight:800;white-space:nowrap}
+.fact{background:rgba(48,209,88,.18);color:#7dff9e}.inference{background:rgba(255,214,10,.18);color:#ffe66d}.unknown{background:rgba(255,255,255,.14);color:var(--m)}
+.ok{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--yellow)}
+.mono{font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:left}
+svg{width:100%;height:auto;background:rgba(0,0,0,.25);border-radius:18px}
+a{color:var(--blue)}details{color:var(--m)}summary{cursor:pointer;font-weight:800;color:var(--t)}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;height:auto}.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}}
+</style>
+<div class="layout">
+<aside>
+<div class="logo">OSINT<span>.</span></div><p class="sub">کنسول تحقیق عمومی<br>Planner / Workers / Dual Graph</p>
+<div class="nav" id="tabs">
+<button data-k="username" class="on">👤 نام کاربری</button>
+<button data-k="email">✉️ ایمیل</button>
+<button data-k="place">📍 مکان عمومی</button>
+<button data-k="image">🖼️ عکس</button>
+<button data-k="shadow">🌗 سایه و خورشید</button>
+</div>
+<div class="card" style="margin-top:18px"><h3>وضعیت موتور</h3><div id="health" class="sub">در حال بررسی…</div></div>
+<div class="card" style="margin-top:12px"><h3>گارد دامنه</h3><p class="sub">فقط اطلاعات عمومی. محل خصوصی اشخاص، آدرس و تلفن خصوصی مسدود و ثبت می‌شود.</p></div>
+</aside>
+<main>
+<div class="top"><div><h1>کنسول اوسینت 🕸️</h1><p class="sub">هدف → تسک‌های ریز → کارگرها → دو گراف → گزارش شاهد‌محور</p></div>
+<button id="dl" class="ghost" style="display:none">دانلود گزارش کامل</button></div>
+
+<div class="card" style="margin-top:16px"><h2>🎯 هدف تحقیق</h2>
+<div id="main"><input id="val" placeholder="مثلاً aliaz241"></div>
+<div id="shadow" style="display:none"><div class="row"><input id="lat" placeholder="عرض جغرافیایی مکان عمومی"><input id="lon" placeholder="طول جغرافیایی"></div>
+<div class="row"><input id="date" type="date"><input id="saz" placeholder="آزیموت سایه (درجه)"></div>
+<input id="sratio" placeholder="نسبت طول سایه به ارتفاع جسم"></div>
+<div id="imgbox" style="display:none"><input id="file" type="file" accept="image/*"><input id="imgurl" placeholder="یا لینک عمومی عکس"></div>
+<div class="bar"><i id="prog"></i></div><p id="status" class="sub">آماده.</p>
+<button id="go" class="go">▶ شروع تحقیق</button></div>
+
+<div id="results" style="display:none">
+<div class="stats" id="stats" style="margin-top:16px"></div>
+<div class="grid">
+<div>
+<div class="card"><h2>🕸️ گراف دوگانه — یافته‌ها و نشونه‌ها</h2><svg id="graph" viewBox="0 0 960 520"></svg>
+<p class="sub">سبز: واقعیت، زرد: استنباط، خاکستری: نامشخص. خط سبز یعنی نشونه‌ای از آن یافته تعقیب شده.</p></div>
+<div class="card" style="margin-top:16px"><h2>📌 یافته‌ها با منبع و اطمینان</h2><div id="facts"></div></div>
+</div>
+<div>
+<div class="card"><h2>✅ هدف‌ها و اثبات (Prove)</h2><div id="goals"></div></div>
+<div class="card" style="margin-top:16px"><h2>🧭 برنامه‌ریز و صف Frontier</h2><div id="frontier"></div></div>
+<div class="card" style="margin-top:16px"><h2>🛠️ کارگرها و پوشش مهارت‌ها</h2><div id="coverage"></div></div>
+<div class="card" style="margin-top:16px"><h2>🧩 کتابخانه مهارت‌ها</h2><div id="skills"></div></div>
+<div class="card" style="margin-top:16px"><h2>🛡️ لاگ گارد</h2><div id="guard"></div></div>
+<div class="card" style="margin-top:16px"><h2>🧾 دفتر شواهد</h2><div id="evidence"></div></div>
+</div>
+</div></div>
+<details class="card" style="margin-top:16px"><summary>لاگ خام تسک‌ها</summary><pre id="log" class="mono"></pre></details>
+</main></div>
+<script>
+let kind='username',img='',report='';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const link=s=>esc(s).replace(/(https?:\/\/[^\s|]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>');
+fetch('/health').then(r=>r.json()).then(d=>{$('health').innerHTML=`نسخه ${d.version}<br>Maigret: ${d.tools.maigret?'✅':'❌'} · Sherlock: ${d.tools.sherlock?'✅':'❌'}<br>Holehe: ${d.tools.holehe?'✅':'❌'} · OCR: ${d.ocr?'✅':'❌'}<br>مهارت‌ها: ${d.skills.length}`}).catch(e=>$('health').textContent='موتور پاسخ نمی‌دهد');
+$('tabs').onclick=e=>{if(!e.target.dataset.k)return;kind=e.target.dataset.k;
+[...$('tabs').children].forEach(b=>b.className=b.dataset.k==kind?'on':'');
+$('main').style.display=(kind=='shadow'||kind=='image')?'none':'block';
+$('shadow').style.display=kind=='shadow'?'block':'none';$('imgbox').style.display=kind=='image'?'block':'none';
+$('val').placeholder={username:'مثلاً aliaz241',email:'ایمیل عمومی',place:'نام مکان عمومی، مثلاً برج میلاد تهران'}[kind]||''};
+$('file').onchange=()=>{let r=new FileReader();r.onload=()=>img=r.result;r.readAsDataURL($('file').files[0])};
+function drawGraph(d){
+ const facts=d.facts||[],edges=(d.graph&&d.graph.edges)||[];
+ const cx=480,cy=260,R=Math.min(220,60+facts.length*4);
+ const pos=facts.map((f,i)=>{const a=2*Math.PI*i/Math.max(1,facts.length);return[ cx+R*Math.cos(a),cy+R*Math.sin(a)]});
+ const col={fact:'#30d158',inference:'#ffd60a',unknown:'#8e8e93'};
+ let s=edges.map(e=>pos[e.from]&&pos[e.to]?`<line x1="${pos[e.from][0]}" y1="${pos[e.from][1]}" x2="${pos[e.to][0]}" y2="${pos[e.to][1]}" stroke="#30d158" stroke-opacity=".45"/>`:'').join('');
+ s+=`<circle cx="${cx}" cy="${cy}" r="26" fill="#fff"/><text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="13" font-weight="900" fill="#111">هدف</text>`;
+ s+=facts.map((f,i)=>`<line x1="${cx}" y1="${cy}" x2="${pos[i][0]}" y2="${pos[i][1]}" stroke="#ffffff" stroke-opacity=".12"/><circle cx="${pos[i][0]}" cy="${pos[i][1]}" r="9" fill="${col[f.kind]||'#888'}"><title>${esc(f.label)} — ${f.confidence}%</title></circle>`).join('');
+ $('graph').innerHTML=s||'<text x="480" y="260" fill="#a1a1a6" text-anchor="middle">یافته‌ای نیست</text>';
+}
+$('go').onclick=async()=>{$('prog').style.width='35%';$('status').textContent='برنامه‌ریز تسک‌ها را ساخت؛ کارگرها در حال اجرا و تعقیب نشونه‌ها…';$('results').style.display='none';
+let body={kind,value:kind=='image'?($('imgurl').value.trim()||img):$('val').value,goal:$('val').value||kind};
+if(kind=='shadow')body={kind,lat:+$('lat').value,lon:+$('lon').value,date:$('date').value,shadow_az:$('saz').value?+$('saz').value:null,shadow_ratio:$('sratio').value?+$('sratio').value:null,goal:'تحلیل سایه'};
+try{let r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+let d=await r.json();if(d.error)throw new Error(d.error);
+$('prog').style.width='100%';report=d.report_html;$('dl').style.display='inline-block';$('results').style.display='block';
+$('status').textContent=`تمام شد — ${d.stats.facts} یافته، ${d.stats.tasks} تسک، ${d.rounds} دور برنامه‌ریز، اطمینان میانگین ${d.confidence_avg}٪`;
+$('stats').innerHTML=[['یافته',d.stats.facts],['تسک',d.stats.tasks],['واقعیت',d.stats.fact],['استنباط',d.stats.inference],['نامشخص',d.stats.unknown],['اطمینان میانگین',d.confidence_avg+'٪'],['هدف اثبات‌شده',(d.verdict?d.verdict.proven_goals:0)+'/'+(d.verdict?d.verdict.total_goals:0)],['منبع مستقل',d.verdict?d.verdict.independent_sources:0]].map(x=>`<div class="stat"><b>${x[1]}</b>${x[0]}</div>`).join('');
+drawGraph(d);
+$('facts').innerHTML='<table><tr><th>نوع</th><th>عنوان</th><th>مقدار</th><th>منبع</th><th>اطمینان</th></tr>'+d.facts.map(f=>`<tr><td><span class="tag ${f.kind}">${{fact:'واقعیت',inference:'استنباط',unknown:'نامشخص'}[f.kind]||f.kind}</span></td><td><b>${esc(f.label)}</b><br><small>${esc(f.verified||'')}</small></td><td>${link(f.value)}</td><td>${esc(f.source)}</td><td>${f.confidence}٪</td></tr>`).join('')+'</table>';
+$('goals').innerHTML=(d.goals||[]).map(g=>`<p>${g.status=='proven'?'✅':'⏳'} <b>${esc(g.goal)}</b><br><small class="sub">${g.status=='proven'?'اثبات‌شده با: '+esc((g.proof||[]).join('، ')):'هنوز اثبات نشده'}</small></p>`).join('')||'<p class="sub">—</p>';
+$('frontier').innerHTML='<table><tr><th>تسک</th><th>مقدار</th><th>دلیل</th><th>عمق</th><th>وضعیت</th></tr>'+(d.tried||[]).map(t=>`<tr><td>${esc(t.kind)}</td><td>${esc(String(t.value).slice(0,70))}</td><td>${esc(t.why||'')}</td><td>${t.depth}</td><td class="ok">${esc(t.status||'done')}</td></tr>`).join('')+'</table>';
+$('coverage').innerHTML='<table><tr><th>مهارت</th><th>ساخته‌شده</th><th>انجام‌شده</th><th>یافته</th></tr>'+Object.entries(d.coverage||{}).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${v.queued}</td><td>${v.done}</td><td>${v.facts}</td></tr>`).join('')+'</table>';
+$('skills').innerHTML=(d.skills||[]).map(s=>`<p><b>${esc(s.name||s)}</b><br><small class="sub">${esc(s.description||'')}</small></p>`).join('')||'<p class="sub">—</p>';
+$('guard').innerHTML='<table><tr><th>تسک</th><th>مقدار</th><th>نتیجه</th></tr>'+(d.guard_log||[]).slice(-30).map(g=>`<tr><td>${esc(g.intent)}</td><td>${esc(g.value)}</td><td class="${g.allowed?'ok':'bad'}">${g.allowed?'مجاز':'مسدود — '+esc(g.reason||'')}</td></tr>`).join('')+'</table>';
+$('evidence').innerHTML='<table><tr><th>عنوان</th><th>منبع</th><th>هش شاهد</th></tr>'+(d.evidence||[]).slice(0,40).map(e=>`<tr><td>${esc(e.label)}</td><td>${esc(e.source)}</td><td class="mono">${esc(e.sha)}</td></tr>`).join('')+'</table><p class="sub">هم‌نامی یا وجود حساب، اثبات یک شخص بودن نیست.</p>';
+$('log').textContent=JSON.stringify(d.tried,null,1);
+}catch(e){$('status').textContent='خطا: '+e.message;$('prog').style.width='0'}};
+$('dl').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([report],{type:'text/html'}));a.download='osint-report.html';a.click()};
+</script></html>
