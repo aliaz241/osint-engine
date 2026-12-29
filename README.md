@@ -18,3 +18,6 @@ Maigret، Sherlock، Holehe و RapidOCR روی رانر گیت‌هاب نصب �
 برای سایه هدف این قالب است: `lat,lon,YYYY-MM-DD,shadow_az,shadow_ratio` و برای عکس، لینک عمومی عکس.
 رابط کنسول روی GitHub Pages منتشر می‌شود؛ Pages فقط رابط است و اجرای واقعی در Actions انجام می‌شود.
 فقط اطلاعات عمومی؛ هم‌نامی اثبات یک شخص بودن نیست.
+
+## کنسول زنده (GitHub Pages)
+https://aliaz241.github.io/osint-engine/ — نام کاربری (۴۲ سایت + API عمومی)، ایمیل، مکان، عکس (EXIF/GPS/OCR) و سایه مستقیم در مرورگر اجرا می‌شوند؛ صفحات پروفایل از پروکسی Cloudflare مالک (`worker-proxy.js`، فقط برای همین دامنه) خوانده می‌شوند چون مرورگر CORS را مسدود می‌کند.
