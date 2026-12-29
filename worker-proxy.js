@@ -42,7 +42,7 @@ export default {
         const image = String(body.image || "");
         if (!image.startsWith("data:image/") || image.length > 4000000)
           return new Response(JSON.stringify({ error: "bad image" }), { status: 400, headers: { ...headers, "Content-Type": "application/json" } });
-        const prompt = `You are an OSINT photo analyst. Analyze this photo carefully. Read ALL visible text exactly (signs, shops, street names, brands, plates, banners) in its original language including Persian/Arabic. Identify distinctive elements: landmarks, towers, buildings, street furniture, curbs, road markings, driving side, architecture, vegetation, terrain, clothing, vehicles. Estimate where this photo was taken ONLY from visible evidence; never invent. Reply with ONLY valid JSON, no markdown: {"description_fa":"short Persian description","texts":["exact visible text lines"],"signs":["shop/street/brand names"],"elements":["distinctive elements"],"script":"main script/language","country_guess":"country or empty","city_guess":"city or empty","place_candidates":[{"name":"place name to search on map","reason":"evidence","confidence":0}],"confidence":0,"reasoning_fa":"Persian reasoning with evidence"}`;
+        const prompt = `You are an OSINT photo analyst. Analyze this photo carefully. Read ALL visible text exactly (signs, shops, street names, brands, banners). LICENSE PLATES: zoom mentally on every vehicle plate, read every digit and letter exactly including Persian/Arabic digits and Iranian plate format (2 digits, one Persian letter, 3 digits, 2-digit city code on right), note plate color/country design; if partly unreadable mark ? for unknown characters, never guess digits in its original language including Persian/Arabic. Identify distinctive elements: landmarks, towers, buildings, street furniture, curbs, road markings, driving side, architecture, vegetation, terrain, clothing, vehicles. Estimate where this photo was taken ONLY from visible evidence; never invent. Reply with ONLY valid JSON, no markdown: {"description_fa":"short Persian description","texts":["exact visible text lines"],"signs":["shop/street/brand names"],"elements":["distinctive elements"],"script":"main script/language","country_guess":"country or empty","city_guess":"city or empty","plates":[{"text":"exact plate text as seen","country":"plate country","city_code":"two digit city code if Iranian plate"}],"place_candidates":[{"name":"place name to search on map","reason":"evidence","confidence":0}],"confidence":0,"reasoning_fa":"Persian reasoning with evidence"}`;
         const neutral = `Describe this image for a geography quiz. List visible objects, buildings, towers, roads, terrain, vegetation, signs and any readable text. Guess the country/city only from visible clues. Reply with ONLY valid JSON, no markdown: {"description_fa":"short Persian description","texts":[],"signs":[],"elements":["visible elements"],"script":"","country_guess":"","city_guess":"","place_candidates":[{"name":"place","reason":"evidence","confidence":0}],"confidence":0,"reasoning_fa":"Persian reasoning"}`;
         const simple = `What is in this picture? List buildings, landscape, signs, text and distinctive objects. Answer in Persian, plain text.`;
         const imgMsg=(t)=>({messages:[{role:"user",content:[{type:"text",text:t},{type:"image_url",image_url:{url:image}}]}],max_tokens:700});
@@ -89,6 +89,24 @@ export default {
       } catch (e) {
         return new Response(JSON.stringify({ error: String(e && e.message || e) }), { status: 502, headers: { ...headers, "Content-Type": "application/json" } });
       }
+    }
+
+    if (u.pathname === "/geoclip") {
+      if (request.method !== "POST") return new Response("POST only", { status: 405, headers });
+      try {
+        const body = await request.json();
+        const image = String(body.image || "");
+        if (!image.startsWith("data:image/") || image.length > 4000000)
+          return new Response(JSON.stringify({ error: "bad image" }), { status: 400, headers: { ...headers, "Content-Type": "application/json" } });
+        const countries=["Iran","Iraq","Turkey","Afghanistan","Pakistan","Saudi Arabia","United Arab Emirates","Qatar","Kuwait","Syria","Lebanon","Israel","Jordan","Egypt","Russia","Ukraine","Germany","France","United Kingdom","United States","Canada","India","China","Japan","South Korea","Thailand","Indonesia","Malaysia","Italy","Spain","Netherlands","Sweden","Brazil","Mexico","Australia","South Africa","Nigeria","Kenya","Morocco","Algeria","Tunisia","Libya","Yemen","Oman","Bahrain","Azerbaijan","Armenia","Georgia","Kazakhstan","Uzbekistan","Turkmenistan","Tajikistan","Kyrgyzstan"];
+        const scenes=["arid desert hills","green mountains","dense city street","coastal beach","snowy landscape","tropical vegetation","farmland plain","forest","industrial area","village houses","modern skyscrapers","old stone architecture","Persian Gulf architecture","Ottoman architecture","Soviet era buildings","American suburb"];
+        const bytes=[...Uint8Array.from(atob(image.split(",")[1]),c=>c.charCodeAt(0))];
+        const run=async(labels,prefix)=>{const r=await env.AI.run("@cf/openai/clip-vit-base-patch32",{image:bytes,text:labels.map(l=>prefix+l)});
+          const arr=Array.isArray(r)?r:(r&&r.response)||[];
+          return labels.map((l,i)=>({label:l,score:(arr[i]&&(arr[i].score??arr[i]))||0})).sort((a,b)=>b.score-a.score).slice(0,6);};
+        const [country,scene]=await Promise.all([run(countries,"a photo taken in "),run(scenes,"a photo of ")]);
+        return new Response(JSON.stringify({country,scene,model:"clip-vit-base-patch32 (StreetCLIP-style zero-shot)"}),{headers:{...headers,"Content-Type":"application/json"}});
+      } catch(e){return new Response(JSON.stringify({error:String(e&&e.message||e)}),{status:502,headers:{...headers,"Content-Type":"application/json"}});}
     }
     if (request.method !== "GET") return new Response("GET only", { status: 405, headers });
     const target = u.searchParams.get("url") || "";

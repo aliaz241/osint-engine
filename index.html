@@ -1358,6 +1358,9 @@ async function analyzeAiVision(file,t){
     if(texts.length){S.ocrText=[...new Set([...texts,...(S.ocrText?[S.ocrText]:[])])].join("\n");S.ocrConf=Math.max(S.ocrConf||0,conf);
       await finding("🔤 متن خوانده‌شده با AI (تابلو/مغازه/خیابان)",[...new Set(texts)].join("\n"),"inference",conf,"about:ai-vision");}
     (v.elements||[]).forEach(e=>addElement(String(e),"هوش مصنوعی بینایی"));
+    const aiPlates=[...(v.plates||[]).map(p=>({plate:String(p.text||p),cityCode:String(p.city_code||""),city:IR_CITY[String(p.city_code||"")]||String(p.country||"")})),...extractPlates(texts.join(" "))];
+    if(aiPlates.length)await reportPlates(aiPlates,"AI بینایی");
+    else await finding("🚗 پلاک خودرو","پلاک خوانایی در عکس پیدا نشد (یا خودرویی نیست یا پلاک کوچک/تار است).","unknown",50,"about:plate");
     if(v.elements&&v.elements.length)await finding("المان‌های شاخص از دید AI",v.elements.map(e=>"• "+e).join("\n"),"inference",conf,"about:ai-vision");
     if(v.country_guess||v.city_guess)await finding("حدس مکان AI (با دلیل، نه قطعی)",
       [v.city_guess,v.country_guess].filter(Boolean).join("، ")+" — اطمینان "+conf+"٪","inference",conf,"about:ai-vision");
@@ -1372,6 +1375,89 @@ async function analyzeAiVision(file,t){
   }catch(e){
     await finding("🧠 تحلیل هوش مصنوعی عکس","اجرا نشد ("+String(e&&e.message||e)+")؛ OCR و EXIF همچنان کار می‌کنند.","unknown",40,"about:ai-vision");
   }
+}
+
+
+/* ---------- GeoCLIP/StreetCLIP-style + geosint candidate verification ---------- */
+async function geoClip(file){
+  try{
+    const bmp=await createImageBitmap(file);const scale=Math.min(1,512/Math.max(bmp.width,bmp.height));
+    const cv=document.createElement("canvas");cv.width=Math.round(bmp.width*scale);cv.height=Math.round(bmp.height*scale);
+    cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
+    const r=await fetch("https://osint-proxy.aliaz.workers.dev/geoclip",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({image:cv.toDataURL("image/jpeg",0.8)})});
+    const j=await r.json().catch(()=>({}));if(!r.ok||j.error)throw new Error(j.error||("HTTP "+r.status));
+    S.geoClip=j;
+    const top=(j.country||[]).slice(0,5).map(c=>c.label+" "+Math.round(c.score*100)+"%").join(" | ");
+    const sc=(j.scene||[]).slice(0,3).map(c=>c.label).join(", ");
+    await finding("🌍 GeoCLIP/StreetCLIP (CLIP zero-shot، حدس کشور از ظاهر عکس)",
+      "کشورهای محتمل: "+top+"\nصحنه: "+sc+"\nاین فقط پیش‌فرض منطقه‌ای است (مثل GeoCLIP/PIGEON)، نه پین دقیق؛ با نشونه و ماهواره باید تأیید شود.",
+      "inference",55,"about:geoclip");
+    agentSay("GeoCLIP کشور محتمل را داد: "+top.split("|")[0]);
+  }catch(e){await finding("🌍 GeoCLIP/StreetCLIP","اجرا نشد ("+String(e&&e.message||e)+")","unknown",35,"about:geoclip");}
+}
+const FEATURE_TAGS=[[/دکل|برج|tower|mast|antenna/i,'node["man_made"~"tower|mast|communications_tower"]'],
+ [/استخر|pool/i,'way["leisure"="swimming_pool"]'],[/مسجد|mosque/i,'node["amenity"="place_of_worship"]["religion"="muslim"]'],
+ [/پل|bridge/i,'way["bridge"="yes"]'],[/میدان|square/i,'node["place"="square"]'],
+ [/بیمارستان|hospital/i,'node["amenity"="hospital"]'],[/دانشگاه|university/i,'node["amenity"="university"]'],
+ [/هتل|hotel/i,'node["tourism"="hotel"]'],[/رستوران|restaurant/i,'node["amenity"="restaurant"]'],
+ [/پارک|park/i,'way["leisure"="park"]'],[/کوه|mountain|hill/i,'node["natural"="peak"]'],
+ [/ساختمان|building/i,'way["building"]'],[/خیابان|street|road/i,'way["highway"~"primary|secondary|trunk"]']];
+async function verifyCandidate(place){
+  const els=(S.elements||[]).map(e=>e.name||e).join(" ")+" "+((S.aiVision&&S.aiVision.elements)||[]).join(" ");
+  const tags=FEATURE_TAGS.filter(([re])=>re.test(els));
+  let score=0;const checks=[];
+  if(tags.length){
+    const q="[out:json][timeout:15];("+tags.map(([,t])=>t+"(around:3000,"+place.lat+","+place.lon+");").join("")+");out count;";
+    try{const r=await httpGet("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q),{timeout:20000});
+      const j=JSON.parse(r.body);const n=(j.elements&&j.elements[0]&&j.elements[0].tags&&+j.elements[0].tags.total)||0;
+      if(n>0){score+=Math.min(30,10+n);checks.push("Overpass/OSM: "+n+" المان هم‌نوع در شعاع ۳km");}
+      else checks.push("Overpass/OSM: المان هم‌نوع نزدیک گزینه پیدا نشد");
+    }catch(e){checks.push("Overpass پاسخ نداد");}
+  }
+  try{const wu="https://commons.wikimedia.org/w/api.php?action=query&generator=geosearch&ggscoord="+place.lat+"|"+place.lon+"&ggsradius=3000&ggslimit=5&prop=imageinfo&iiprop=url&format=json&origin=*";
+    const r=await httpGet(wu,{timeout:12000});const j=JSON.parse(r.body);
+    const pages=j.query&&j.query.pages?Object.values(j.query.pages):[];
+    if(pages.length){score+=15;checks.push("Wikimedia Commons: "+pages.length+" عکس زمینی نزدیک گزینه — با عکس خودت مقایسه کن: "+pages.slice(0,2).map(p=>p.imageinfo&&p.imageinfo[0]&&p.imageinfo[0].url).filter(Boolean).join(" | "));}
+    else checks.push("Wikimedia Commons: عکس زمینی نزدیک گزینه نیست");
+  }catch(e){}
+  const gc=S.geoClip&&S.geoClip.country&&S.geoClip.country[0];
+  if(gc&&place.name&&new RegExp(gc.label,"i").test(place.name)){score+=15;checks.push("با حدس کشور GeoCLIP ("+gc.label+") هم‌جهت است");}
+  place.verifyScore=score;place.checks=checks;
+  await finding("✅ راستی‌آزمایی گزینه: "+String(place.name).slice(0,70),
+    "امتیاز تأیید: "+score+"\n"+checks.join("\n")+"\nماهواره: https://www.google.com/maps/@?api=1&map_action=map&center="+place.lat+","+place.lon+"&zoom=17&basemap=satellite",
+    score>=25?"inference":"unknown",Math.min(85,40+score),"about:verify");
+  return score;
+}
+async function verifyAllCandidates(){
+  const seen=new Set();const list=(S.places||[]).filter(p=>{const k=p.lat+","+p.lon;if(seen.has(k))return false;seen.add(k);return true;}).slice(0,4);
+  if(!list.length){agentSay("گزینه‌ای برای راستی‌آزمایی نیست؛ اول نشونه یا راهنمای مکان لازم است.");return;}
+  agentSay("گزینه‌ها را با OSM و عکس‌های زمینی Wikimedia راستی‌آزمایی می‌کنم (روش geosint).");
+  for(const p of list)await verifyCandidate(p);
+  list.sort((a,b)=>(b.verifyScore||0)-(a.verifyScore||0));
+  if(list[0]&&list[0].verifyScore>=25)S.verdict="قوی‌ترین گزینه بعد از راستی‌آزمایی: "+String(list[0].name).slice(0,90)+" (امتیاز تأیید "+list[0].verifyScore+"). المان شاخص را در ماهواره هم تیک بزن تا قطعی شود.";
+}
+
+
+/* ---------- license plate reading (Iranian plates, Persian digits) ---------- */
+const IR_CITY={"11":"تهران","22":"تهران","33":"تهران","44":"تهران","55":"تهران","66":"تهران","77":"تهران","88":"تهران","99":"تهران","10":"تهران","20":"تهران","30":"تهران","40":"تهران","50":"تهران","60":"تهران","70":"تهران","80":"تهران","90":"تهران","13":"اصفهان","23":"اصفهان","43":"اصفهان","53":"اصفهان","67":"اصفهان","14":"خوزستان","24":"خوزستان","34":"خوزستان","15":"فارس","25":"فارس","35":"فارس","45":"فارس","65":"فارس","16":"قم","26":"خراسان رضوی","36":"خراسان رضوی","46":"خراسان رضوی","56":"خراسان رضوی","17":"آذربایجان شرقی","27":"آذربایجان شرقی","37":"آذربایجان شرقی","18":"آذربایجان غربی","19":"کرمانشاه","28":"کردستان","29":"همدان","31":"لرستان","32":"مرکزی","38":"زنجان","39":"سمنان","41":"گیلان","42":"مازندران","47":"اردبیل","48":"بوشهر","49":"کهگیلویه و بویراحمد","51":"یزد","52":"چهارمحال و بختیاری","54":"ایلام","57":"هرمزگان","58":"سیستان و بلوچستان","59":"گلستان","61":"قزوین","62":"خراسان شمالی","63":"خراسان جنوبی","68":"البرز","69":"البرز","71":"البرز","72":"البرز","78":"البرز","79":"البرز","82":"البرز","83":"البرز","84":"البرز","85":"البرز","86":"البرز","87":"البرز","91":"البرز","92":"البرز","93":"البرز","94":"البرز","95":"البرز","96":"البرز","97":"البرز","98":"البرز"};
+function faDigits(t){return String(t||"").replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d));}
+function extractPlates(text){
+  const t=faDigits(text);const out=[];
+  const re=/(\d{2})\s*([ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی])\s*(\d{3})\s*[-|/]?\s*(\d{2})/g;let m;
+  while((m=re.exec(t))){const city=IR_CITY[m[4]]||"نامشخص";
+    out.push({plate:m[1]+" "+m[2]+" "+m[3]+" - "+m[4],cityCode:m[4],city});}
+  const re2=/\b(\d{2,3}[-\s]\d{3,4}|\d{5,8})\b/g;
+  return out;
+}
+async function reportPlates(plates,source){
+  for(const pl of plates){
+    addElement("پلاک: "+pl.plate,"پلاک‌خوانی");
+    await finding("🚗 پلاک خوانده‌شده: "+pl.plate,
+      "کد شهر: "+pl.cityCode+" → "+pl.city+" | منبع: "+source+"\nکد شهر یعنی محل شماره‌گذاری خودرو، نه لزوماً محل عکس؛ نشونه‌ی منطقه‌ای است.",
+      "inference",75,"about:plate");
+    if(pl.city&&pl.city!=="نامشخص")addCat("location","کد شهر پلاک "+pl.cityCode,pl.city,70,"about:plate");
+  }
+  if(plates.length&&!S.verdict)S.verdict="پلاک خوانده شد: "+plates.map(p=>p.plate+" ("+p.city+")").join("، ");
 }
 
 async function taskImage(file,imgUrl,t,hint){
@@ -1430,13 +1516,15 @@ async function taskImage(file,imgUrl,t,hint){
     }
     if(texts.length)spawn("place","تحلیل نشونه‌های متن جاسازی‌شده عکس",1,tt=>analyzeImageClues(texts.join("\n"),tt),t&&t.id);
     spawn("image","🧠 تحلیل هوش مصنوعی بینایی عکس",1,tt=>analyzeAiVision(file,tt),t&&t.id);
+    spawn("image","🌍 GeoCLIP/StreetCLIP حدس کشور",1,tt=>geoClip(file),t&&t.id);
+    spawn("place","✅ راستی‌آزمایی گزینه‌ها (OSM/Wikimedia)",2,tt=>verifyAllCandidates(),t&&t.id);
     try{
       const ocr=await Promise.race([ocrImage(file),
         new Promise((_,rej)=>setTimeout(()=>rej(new Error("OCR timeout")),60000))]);
       if(ocr.text){S.ocrText=ocr.text;S.ocrConf=ocr.conf;if(S.imageInfo)S.imageInfo.ocr=ocr.text.slice(0,2000);
         await finding("متن خوانده‌شده از عکس (OCR)",ocr.text.slice(0,500),
           ocr.conf>=60?"fact":"inference",Math.max(30,ocr.conf),"about:ocr");
-        spawn("place","تحلیل نشونه‌های متن عکس",1,tt=>analyzeImageClues(ocr.text,tt),t&&t.id);
+        spawn("place","تحلیل نشونه‌های متن عکس",1,tt=>analyzeImageClues(ocr.text,tt),t&&t.id);const ocrPlates=extractPlates(ocr.text);if(ocrPlates.length)await reportPlates(ocrPlates,"OCR");
       }else{await finding("متن تابلو (OCR)","متنی در عکس خوانده نشد؛ المان شاخص عکس (دکل، ساختمان، خیابان، تابلو) را در بخش نقشه دستی اضافه کن و روی ماهواره تطبیق بده، یا راهنمای مکان را کنار عکس بنویس.","unknown",55,"about:ocr");addElement("المان شاخص این عکس را دستی مشخص کن","نیازمند چشم تو");}
     }catch(e){
       await finding("متن تابلو (OCR)","OCR اجرا نشد ("+String(e&&e.message||e)+")؛ متن جاسازی‌شده و EXIF خوانده شد","unknown",40,"about:ocr");
