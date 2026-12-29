@@ -901,6 +901,27 @@ async function taskImage(file,imgUrl,t){
   }
 }
 
+
+/* ---------- explicit geometry / physics (shown in UI) ---------- */
+function shadowGeometry(shadowAz,ratio){
+  const sunAz=((shadowAz+180)%360+360)%360;
+  const elev=ratio>0?Math.atan(1/ratio)*180/Math.PI:null; // tan(elev)=height/shadow=1/ratio
+  return {sunAz,elev,formula:"آزیموت خورشید = آزیموت سایه + ۱۸۰° = "+sunAz.toFixed(1)+"°"+
+    (elev!=null?" | ارتفاع خورشید = arctan(ارتفاع جسم ÷ طول سایه) = arctan(1÷"+ratio+") = "+elev.toFixed(1)+"°":"")};
+}
+function cameraAngleFromHorizon(horizonY,imgH,fovDeg){
+  // horizon offset from centre -> pitch: pitch = atan(offset / focal), focal=(h/2)/tan(fov/2)
+  const fov=(fovDeg||60)*Math.PI/180, focal=(imgH/2)/Math.tan(fov/2);
+  const pitch=Math.atan((imgH/2-horizonY)/focal)*180/Math.PI;
+  return {pitch,formula:"زاویه دوربین (pitch) = arctan(فاصله افق از مرکز ÷ فاصله کانونی) ≈ "+pitch.toFixed(1)+"° (FOV فرضی "+(fovDeg||60)+"°)"};
+}
+async function geometryFinding(lat,lon,dateStr,shadowAz,ratio){
+  const g=shadowGeometry(shadowAz,ratio);
+  await finding("محاسبات هندسی سایه و خورشید (فیزیک)",
+    g.formula+"\nقانون: سایه دقیقاً خلاف جهت خورشید می‌افتد؛ نسبت طول سایه به ارتفاع جسم فقط به ارتفاع خورشید بستگی دارد، نه اندازه واقعی جسم. معادلات موقعیت خورشید NOAA (زاویه ساعت، میل خورشیدی ±۲۳٫۴۴°) برای پیدا کردن زمان‌های سازگار در مختصات "+lat+", "+lon+" و تاریخ "+dateStr+" حل می‌شوند؛ دقت واقع‌بینانه ده‌ها دقیقه است، نه ثانیه.",
+    "inference",80,"about:geometry");
+  return g;
+}
 /* ---------- shadow / solar (NOAA simplified) ---------- */
 function sunPos(lat,lon,dateUtc){
   const rad=Math.PI/180;
@@ -941,7 +962,7 @@ async function taskShadow(lat,lon,dateStr,shadowAz,ratio,t){
   const sg1=goalAdd("پیدا کردن زمان‌های سازگار با سایه");const sg2=goalAdd("راستی‌آزمایی مکان روی نقشه");
   node("shadow","🌗 سایه "+dateStr);
   const day=sunDay(lat,lon,dateStr);
-  S.shadowInfo={lat,lon,dateStr,day,ranges:[]};
+  S.shadowInfo={lat,lon,dateStr,day,ranges:[]};await geometryFinding(lat,lon,dateStr,shadowAz,ratio);
   S.places.push({name:"مختصات سایه",lat:+lat,lon:+lon,type:"سایه",web:""});
   await finding("خورشید آن روز","طلوع UTC "+day.sunrise+" | ظهر خورشیدی UTC "+day.noon+" (ارتفاع بیشینه "+day.maxElev+"°) | غروب UTC "+day.sunset,"fact",85,"about:solar");
   const sunAzTarget=((shadowAz+180)%360+360)%360;
