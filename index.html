@@ -1317,23 +1317,35 @@ async function analyzeImageClues(text,t){
 
 
 /* ---------- AI vision (Workers AI via proxy, no keys in page) ---------- */
-async function aiVision(file){
-  const bmp=await createImageBitmap(file);
-  const scale=Math.min(1,1024/Math.max(bmp.width,bmp.height));
-  const cv=document.createElement("canvas");
-  cv.width=Math.round(bmp.width*scale);cv.height=Math.round(bmp.height*scale);
-  cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
-  const dataUrl=cv.toDataURL("image/jpeg",0.82);
-  const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),90000);
+async function aiVisionOnce(dataUrl){
+  const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),150000);
   try{
     const r=await fetch("https://osint-proxy.aliaz.workers.dev/vision",{method:"POST",
       headers:{"Content-Type":"application/json"},body:JSON.stringify({image:dataUrl}),signal:ctrl.signal});
     const j=await r.json().catch(()=>({}));
     if(!r.ok||!j.response)throw new Error(j.error||("HTTP "+r.status));
     const m=String(j.response).match(/\{[\s\S]*\}/);
-    const parsed=m?JSON.parse(m[0]):{description_fa:String(j.response)};
-    parsed._model=j._model||"AI";return parsed;
+    let parsed; try{parsed=m?JSON.parse(m[0]):{description_fa:String(j.response)};}catch(e){parsed={description_fa:String(j.response)};}
+    parsed._model=j._model||"AI";parsed._attempts=j._attempts||[];return parsed;
   }finally{clearTimeout(to);}
+}
+async function aiVision(file){
+  const bmp=await createImageBitmap(file);
+  const mk=(sx,sy,sw,sh)=>{const scale=Math.min(1,1024/Math.max(sw,sh));const cv=document.createElement("canvas");
+    cv.width=Math.round(sw*scale);cv.height=Math.round(sh*scale);
+    cv.getContext("2d").drawImage(bmp,sx,sy,sw,sh,0,0,cv.width,cv.height);return cv.toDataURL("image/jpeg",0.82);};
+  const W=bmp.width,H=bmp.height;
+  const views=[["عکس کامل",mk(0,0,W,H)],["نیمه بالا",mk(0,0,W,Math.round(H*0.55))],
+    ["نیمه پایین",mk(0,Math.round(H*0.45),W,H-Math.round(H*0.45))],
+    ["مرکز",mk(Math.round(W*0.2),Math.round(H*0.2),Math.round(W*0.6),Math.round(H*0.6))]];
+  let lastErr="";
+  for(const [label,url] of views){
+    try{const v=await aiVisionOnce(url);v._view=label;
+      if(v.description_fa||(v.elements&&v.elements.length)||(v.texts&&v.texts.length))return v;
+      lastErr=label+": پاسخ خالی";
+    }catch(e){lastErr=label+": "+String(e&&e.message||e);agentSay("AI روی "+label+" جواب نداد؛ برش/مدل بعدی را امتحان می‌کنم.");}
+  }
+  throw new Error(lastErr);
 }
 async function analyzeAiVision(file,t){
   try{
