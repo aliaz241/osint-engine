@@ -1358,7 +1358,7 @@ async function analyzeAiVision(file,t){
     if(texts.length){S.ocrText=[...new Set([...texts,...(S.ocrText?[S.ocrText]:[])])].join("\n");S.ocrConf=Math.max(S.ocrConf||0,conf);
       await finding("🔤 متن خوانده‌شده با AI (تابلو/مغازه/خیابان)",[...new Set(texts)].join("\n"),"inference",conf,"about:ai-vision");}
     (v.elements||[]).forEach(e=>addElement(String(e),"هوش مصنوعی بینایی"));
-    const aiPlates=[...(v.plates||[]).map(p=>({plate:String(p.text||p),cityCode:String(p.city_code||""),city:IR_CITY[String(p.city_code||"")]||String(p.country||"")})),...extractPlates(texts.join(" "))];
+    const aiPlates=[...(v.plates||[]).map(p=>normalizePlate(p)).filter(Boolean),...extractPlates(texts.join(" "))];
     if(aiPlates.length)await reportPlates(aiPlates,"AI بینایی");
     else await finding("🚗 پلاک خودرو","پلاک خوانایی در عکس پیدا نشد (یا خودرویی نیست یا پلاک کوچک/تار است).","unknown",50,"about:plate");
     if(v.elements&&v.elements.length)await finding("المان‌های شاخص از دید AI",v.elements.map(e=>"• "+e).join("\n"),"inference",conf,"about:ai-vision");
@@ -1438,26 +1438,360 @@ async function verifyAllCandidates(){
 }
 
 
-/* ---------- license plate reading (Iranian plates, Persian digits) ---------- */
+/* ---------- license plate detection + reading (Iranian plates) ----------
+   Real pipeline, not just a prompt:
+   1) locate the plate region in the pixels (blue-strip seed + border/edge
+      sliding-window scoring with integral images),
+   2) crop it, 3) read each fixed slot left-to-right
+      [2 digits][1 Persian letter][3 digits][city code in the right box],
+   4) only assemble when the exact fixed format is satisfied. */
+/* PLATE-CORE-START */
 const IR_CITY={"10":"تهران","11":"تهران","20":"تهران","22":"تهران","30":"تهران/البرز","33":"تهران","38":"تهران/البرز","40":"تهران","44":"تهران","50":"تهران","55":"تهران","60":"تهران","66":"تهران","68":"البرز","70":"تهران","77":"تهران","78":"تهران/البرز","80":"تهران","88":"تهران","90":"تهران","99":"تهران","21":"البرز","13":"اصفهان","23":"اصفهان","43":"اصفهان","53":"اصفهان","67":"اصفهان","12":"خراسان رضوی","32":"خراسان","36":"خراسان رضوی","42":"خراسان","52":"خراسان جنوبی","74":"خراسان رضوی","26":"خراسان شمالی","63":"فارس","73":"فارس","83":"فارس","93":"فارس","15":"آذربایجان شرقی","25":"آذربایجان شرقی","35":"آذربایجان شرقی","17":"آذربایجان غربی","27":"آذربایجان غربی","37":"آذربایجان غربی","62":"مازندران","72":"مازندران","82":"مازندران","92":"مازندران","46":"گیلان","56":"گیلان","76":"گیلان","45":"کرمان","65":"کرمان","75":"کرمان","84":"هرمزگان","94":"هرمزگان","19":"کرمانشاه","29":"کرمانشاه","39":"کرمانشاه","47":"مرکزی","57":"مرکزی","16":"قم","59":"گلستان","69":"گلستان","51":"کردستان","61":"کردستان","87":"زنجان","97":"زنجان","86":"سمنان","96":"سمنان","91":"اردبیل","71":"چهارمحال و بختیاری","81":"چهارمحال و بختیاری","14":"خوزستان","24":"خوزستان","34":"خوزستان","48":"بوشهر","58":"بوشهر","79":"قزوین","89":"قزوین","31":"لرستان","41":"لرستان","54":"یزد","64":"یزد","98":"ایلام","85":"سیستان و بلوچستان","95":"سیستان و بلوچستان","49":"کهگیلویه و بویراحمد","18":"همدان","28":"همدان"};
-function faDigits(t){return String(t||"").replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d));}
+const IR_PLATE_LETTERS="ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی";
+function faDigits(t){return String(t==null?"":t).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d));}
+function plateObj(first2,letter,next3,cityCode){
+  first2=faDigits(first2).replace(/\D/g,"");next3=faDigits(next3).replace(/\D/g,"");
+  cityCode=faDigits(cityCode).replace(/\D/g,"");letter=String(letter||"").trim();
+  if(!/^\d{2}$/.test(first2)||!/^\d{3}$/.test(next3)||!/^\d{2}$/.test(cityCode))return null;
+  if(!new RegExp("^["+IR_PLATE_LETTERS+"A-Za-z]$").test(letter))return null;
+  if(/[A-Za-z]/.test(letter))letter=letter.toUpperCase();
+  return {plate:first2+" "+letter+" "+next3+" - "+cityCode,first2,letter,next3,cityCode,
+    city:IR_CITY[cityCode]||"نامشخص"};
+}
+/* Enforce the fixed Iranian order, left to right:
+   [2 digits] [one Persian letter] [3 digits] [2-digit city code, right box].
+   Also repairs RTL-reversed readings (city box read first, or main part
+   read right-to-left) instead of reporting them scrambled. */
+function normalizePlate(raw){
+  if(!raw)return null;
+  if(typeof raw==="object"){
+    const direct=plateObj(raw.first2||raw.first_2||raw.left2,raw.letter,next3Of(raw),raw.city_code||raw.cityCode);
+    if(direct)return direct;
+    const fromText=normalizePlateText(raw.text||raw.plate||"",raw.city_code||raw.cityCode);
+    if(fromText)return fromText;
+    return null;
+  }
+  return normalizePlateText(String(raw),"");
+  function next3Of(o){return o.next3||o.next_3||o.middle3;}
+}
+function normalizePlateText(text,cityHint){
+  const t=faDigits(text).replace(/ایران|IRAN|I\.R\./gi," ").replace(/[|]/g," ");
+  const L="(["+IR_PLATE_LETTERS+"A-Za-z])";let m;
+  // canonical, left to right
+  m=t.match(new RegExp("(?<!\\d)(\\d{2})\\s*"+L+"\\s*(\\d{3})\\s*[-–—]?\\s*(\\d{2})(?!\\d)"));
+  if(m)return plateObj(m[1],m[2],m[3],m[4]);
+  // RTL-reversed: city box first, then 3 digits, letter, 2 digits
+  m=t.match(new RegExp("(?<!\\d)(\\d{2})\\s+(\\d{3})\\s*"+L+"\\s*(\\d{2})(?!\\d)"));
+  if(m)return plateObj(m[4],m[3],m[2],m[1]);
+  // groups scrambled by RTL reading: 2 digits, 3 digits, letter, city code
+  m=t.match(new RegExp("(?<!\\d)(\\d{2})\\s+(\\d{3})\\s*"+L+"\\s*(\\d{2})(?!\\d)"));
+  if(m)return plateObj(m[1],m[3],m[2],m[4]);
+  // main part read right-to-left, city code still last
+  m=t.match(new RegExp("(?<!\\d)(\\d{3})\\s*"+L+"\\s*(\\d{2})\\s*[-–—]\\s*(\\d{2})(?!\\d)"));
+  if(m)return plateObj(m[3],m[2],m[1],m[4]);
+  // main part only + separately supplied city code
+  const hint=faDigits(cityHint||"").replace(/\D/g,"");
+  if(/^\d{2}$/.test(hint)){
+    m=t.match(new RegExp("(?<!\\d)(\\d{2})\\s*"+L+"\\s*(\\d{3})(?!\\d)"));
+    if(m)return plateObj(m[1],m[2],m[3],hint);
+  }
+  return null;
+}
 function extractPlates(text){
-  const t=faDigits(text);const out=[];
-  const re=/(\d{2})\s*([ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی])\s*(\d{3})\s*[-|/]?\s*(\d{2})/g;let m;
-  while((m=re.exec(t))){const city=IR_CITY[m[4]]||"نامشخص";
-    out.push({plate:m[1]+" "+m[2]+" "+m[3]+" - "+m[4],cityCode:m[4],city});}
-  const re2=/\b(\d{2,3}[-\s]\d{3,4}|\d{5,8})\b/g;
+  const t=faDigits(text).replace(/ایران|IRAN|I\.R\./gi," ");
+  const out=[];const seen=new Set();
+  const push=p=>{if(p&&!seen.has(p.plate)){seen.add(p.plate);out.push(p);}};
+  const L="(["+IR_PLATE_LETTERS+"A-Za-z])";let m;
+  const canon=new RegExp("(?<!\\d)(\\d{2})\\s*"+L+"\\s*(\\d{3})\\s*[-–—]?\\s*(\\d{2})(?!\\d)","g");
+  while((m=canon.exec(t)))push(plateObj(m[1],m[2],m[3],m[4]));
+  if(!out.length){
+    const rev=new RegExp("(?<!\\d)(\\d{2})\\s+(\\d{3})\\s*"+L+"\\s*(\\d{2})(?!\\d)","g");
+    while((m=rev.exec(t)))push(plateObj(m[4],m[3],m[2],m[1]));
+    const rev2=new RegExp("(?<!\\d)(\\d{3})\\s*"+L+"\\s*(\\d{2})\\s*[-–—]\\s*(\\d{2})(?!\\d)","g");
+    while((m=rev2.exec(t)))push(plateObj(m[3],m[2],m[1],m[4]));
+  }
   return out;
 }
+/* Locate plate regions from raw pixels {data,width,height} (RGBA).
+   Iranian signature: blue strip on the LEFT, black border, white body,
+   vertical divider before the city box on the RIGHT, dark characters. */
+function detectPlatePixels(img){
+  const w=img.width,h=img.height,d=img.data;
+  if(w<60||h<30)return [];
+  const gray=new Float32Array(w*h),blue=new Uint8Array(w*h);
+  for(let i=0,p=0;i<w*h;i++,p+=4){
+    gray[i]=(d[p]+d[p+1]+d[p+2])/3;
+    blue[i]=(d[p+2]>75&&d[p+2]>d[p]+22&&d[p+2]>d[p+1]+5)?1:0;
+  }
+  const mk=()=>new Float64Array((w+1)*(h+1));
+  const I={edge:mk(),hedge:mk(),vedge:mk(),dark:mk(),bright:mk(),blue:mk()};
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x,g=gray[i];
+    const gx=x+1<w?Math.abs(gray[i+1]-g):0, gy=y+1<h?Math.abs(gray[i+w]-g):0;
+    const vals={edge:(gx+gy>55)?1:0,hedge:gy>55?1:0,vedge:gx>55?1:0,
+      dark:g<105?1:0,bright:g>160?1:0,blue:blue[i]};
+    for(const k in I){const a=I[k],o=(y+1)*(w+1)+x+1;
+      a[o]=vals[k]+a[o-(w+1)]+a[o-1]-a[o-(w+1)-1];}
+  }
+  const sum=(name,x,y,x2,y2)=>{x=Math.max(0,Math.round(x));y=Math.max(0,Math.round(y));x2=Math.min(w,Math.round(x2));y2=Math.min(h,Math.round(y2));
+    if(x2<=x||y2<=y)return 0;const a=I[name],s=w+1;
+    return a[y2*s+x2]-a[y*s+x2]-a[y2*s+x]+a[y*s+x];};
+  const ratio=(name,x,y,x2,y2)=>sum(name,x,y,x2,y2)/Math.max(1,(Math.min(w,x2)-Math.max(0,x))*(Math.min(h,y2)-Math.max(0,y)));
+  function scoreBox(x,y,pw,ph){
+    x=Math.round(x);y=Math.round(y);pw=Math.round(pw);ph=Math.round(ph);
+    if(pw<50||ph<16||x<0||y<0||x+pw>w||y+ph>h)return null;
+    const ar=pw/ph;if(ar<3.2||ar>5.8)return null;
+    const x2=x+pw,y2=y+ph;
+    const blueL=ratio("blue",x,y,x+Math.max(3,pw*0.11),y2);
+    const e=ratio("edge",x,y,x2,y2),dark=ratio("dark",x,y,x2,y2),bright=ratio("bright",x,y,x2,y2);
+    if(dark<0.04||dark>0.58||bright<0.22||e<0.025)return null;
+    const bh=Math.max(2,ph/9),bw=Math.max(2,pw/70);
+    const lineH=yy=>ratio("hedge",x,yy,x2,yy+2),lineV=xx=>ratio("vedge",xx,y,xx+2,y2);
+    let top=0,bot=0,left=0,right=0;
+    for(let yy=Math.max(0,y-bh);yy<=Math.min(h-2,y+bh);yy+=2)top=Math.max(top,lineH(yy));
+    for(let yy=Math.max(0,y2-bh);yy<=Math.min(h-2,y2+bh);yy+=2)bot=Math.max(bot,lineH(yy));
+    for(let xx=Math.max(0,x-bw*2);xx<=Math.min(w-2,x+bw*2);xx+=2)left=Math.max(left,lineV(xx));
+    for(let xx=Math.max(0,x2-bw*2);xx<=Math.min(w-2,x2+bw*2);xx+=2)right=Math.max(right,lineV(xx));
+    const border=(top+bot+left+right)/4,borderMin=Math.min(top,bot,left,right);
+    let div=0;for(const f of [0.72,0.76,0.80,0.84])div=Math.max(div,lineV(x+pw*f));
+    const mid=ratio("dark",x+pw*0.10,y+ph*0.14,x2-pw*0.02,y+ph*0.92);
+    const score=border*3+borderMin*2+blueL*2.4+e*1.6+Math.min(mid,0.35)*1.6
+      +bright*0.5+div*0.8+(pw/w)*0.5-Math.abs(ar-4.7)*0.12;
+    return {x,y,w:pw,h:ph,score,blue:blueL,border,borderMin,edge:e,divider:div};
+  }
+  const cands=[];
+  const add=(x,y,pw,ph)=>{const s=scoreBox(x,y,pw,ph);if(s)cands.push(s);};
+  // A) blue-strip seed: connected blue components shaped like the left strip
+  const seen=new Uint8Array(w*h);
+  for(let start=0;start<w*h;start++){
+    if(!blue[start]||seen[start])continue;
+    let minx=w,maxx=0,miny=h,maxy=0,area=0;const stack=[start];seen[start]=1;
+    while(stack.length){const i=stack.pop(),x=i%w,y=(i/w)|0;area++;
+      if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;
+      for(const j of [i-1,i+1,i-w,i+w]){
+        if(j<0||j>=w*h||seen[j]||!blue[j])continue;
+        if(Math.abs((j%w)-x)>1)continue;seen[j]=1;stack.push(j);}}
+    const bw2=maxx-minx+1,bh2=maxy-miny+1;
+    if(area<120||bh2<22||bw2/bh2<0.18||bw2/bh2>0.85||area/(bw2*bh2)<0.35)continue;
+    for(const hs of [0.96,1.0,1.05])for(const ar of [4.3,4.55,4.7,4.9,5.15]){
+      const ph=bh2*hs,pw=ph*ar;
+      for(const dx of [-0.04,0,0.04])for(const dy of [-0.05,0,0.05])
+        add(minx+dx*pw,miny+dy*ph-(ph-bh2)/2,pw,ph);
+    }
+  }
+  // B) generic sliding window (faded/non-Iranian plates): border must be real
+  for(let wf=0.18;wf<=0.98;wf+=0.06){
+    const pw=w*wf;
+    for(const ar of [4.0,4.7]){
+      const ph=pw/ar;if(ph<18||ph>h*0.75)continue;
+      const sx=Math.max(5,pw/18),sy=Math.max(4,ph/5);
+      for(let y=0;y+ph<=h;y+=sy)for(let x=0;x+pw<=w;x+=sx){
+        const s=scoreBox(x,y,pw,ph);
+        if(s&&(s.blue>0.18||s.borderMin>0.32))cands.push(s);
+      }
+    }
+  }
+  cands.sort((a,b)=>b.score-a.score);
+  const out=[];
+  for(const c of cands){
+    const dup=out.some(o=>{
+      const ix=Math.max(0,Math.min(c.x+c.w,o.x+o.w)-Math.max(c.x,o.x));
+      const iy=Math.max(0,Math.min(c.y+c.h,o.y+o.h)-Math.max(c.y,o.y));
+      return ix*iy>0.45*Math.min(c.w*c.h,o.w*o.h);});
+    if(!dup)out.push(c);
+    if(out.length>=3)break;
+  }
+  // local refinement of the winner
+  if(out.length){
+    let best=out[0];
+    for(let dx=-0.03;dx<=0.03;dx+=0.01)for(let dy=-0.06;dy<=0.06;dy+=0.02)
+      for(let sw=0.94;sw<=1.06;sw+=0.02)for(let sh=0.92;sh<=1.08;sh+=0.04){
+        const s=scoreBox(best.x+dx*best.w,best.y+dy*best.h,best.w*sw,best.h*sh);
+        if(s&&s.score>best.score)best=s;
+      }
+    out[0]=best;
+  }
+  return out;
+}
+/* Fixed slot layout inside an Iranian plate crop, left to right. */
+const PLATE_SLOTS=[
+  {key:"first2",label:"۲ رقم اول",x0:0.095,x1:0.30,y0:0.04,y1:0.98,digits:2},
+  {key:"letter",label:"حرف",x0:0.29,x1:0.42,y0:0.04,y1:0.98,digits:0},
+  {key:"next3",label:"۳ رقم وسط",x0:0.41,x1:0.75,y0:0.04,y1:0.98,digits:3},
+  {key:"cityCode",label:"کد شهر (کادر راست)",x0:0.75,x1:0.995,y0:0.30,y1:0.98,digits:2}];
+/* PLATE-CORE-END */
+
 async function reportPlates(plates,source){
+  const seen=new Set();
   for(const pl of plates){
+    if(!pl||seen.has(pl.plate))continue;seen.add(pl.plate);
     addElement("پلاک: "+pl.plate,"پلاک‌خوانی");
     await finding("🚗 پلاک خوانده‌شده: "+pl.plate,
-      "کد شهر: "+pl.cityCode+" → "+pl.city+" | منبع: "+source+"\nکد شهر یعنی محل شماره‌گذاری خودرو، نه لزوماً محل عکس؛ نشونه‌ی منطقه‌ای است.",
-      "inference",75,"about:plate");
+      "ترتیب ثابت از چپ: "+pl.first2+" | "+pl.letter+" | "+pl.next3+" | ایران "+pl.cityCode+
+      "\nکد شهر: "+pl.cityCode+" → "+pl.city+" | منبع: "+source+
+      "\nکد شهر یعنی محل شماره‌گذاری خودرو، نه لزوماً محل عکس؛ نشونه‌ی منطقه‌ای است.",
+      "inference",80,"about:plate");
     if(pl.city&&pl.city!=="نامشخص")addCat("location","کد شهر پلاک "+pl.cityCode,pl.city,70,"about:plate");
   }
-  if(plates.length&&!S.verdict)S.verdict="پلاک خوانده شد: "+plates.map(p=>p.plate+" ("+p.city+")").join("، ");
+  if(seen.size&&!S.verdict)S.verdict="پلاک خوانده شد: "+[...seen].join("، ");
+}
+
+/* Crop + read a located plate: slot-by-slot OCR in the fixed order,
+   whole-crop OCR, then AI vision on the crop only as a fallback. */
+/* Segment individual characters inside a digit slot by connected
+   components of dark pixels; returns char boxes left-to-right. */
+function segmentSlotChars(bmp,box,slot){
+  const sx=Math.round(box.x+slot.x0*box.w),sy=Math.round(box.y+slot.y0*box.h);
+  const sw=Math.round((slot.x1-slot.x0)*box.w),sh=Math.round((slot.y1-slot.y0)*box.h);
+  const cv=document.createElement("canvas");cv.width=sw;cv.height=sh;
+  const cx=cv.getContext("2d");cx.drawImage(bmp,sx,sy,sw,sh,0,0,sw,sh);
+  const d=cx.getImageData(0,0,sw,sh).data;
+  const dark=new Uint8Array(sw*sh);
+  for(let i=0,p=0;i<sw*sh;i++,p+=4)dark[i]=((d[p]+d[p+1]+d[p+2])/3<115)?1:0;
+  const seen=new Uint8Array(sw*sh);let comps=[];
+  for(let start=0;start<sw*sh;start++){
+    if(!dark[start]||seen[start])continue;
+    let minx=sw,maxx=0,miny=sh,maxy=0,area=0;const stack=[start];seen[start]=1;
+    while(stack.length){const i=stack.pop(),x=i%sw,y=(i/sw)|0;area++;
+      if(x<minx)minx=x;if(x>maxx)maxx=x;if(y<miny)miny=y;if(y>maxy)maxy=y;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+        const nx=x+dx,ny=y+dy;if(nx<0||ny<0||nx>=sw||ny>=sh)continue;
+        const j=ny*sw+nx;if(dark[j]&&!seen[j]){seen[j]=1;stack.push(j);}}}
+    comps.push({x:minx,y:miny,w:maxx-minx+1,h:maxy-miny+1,area});
+  }
+  // digits are tall and not hair-thin (drops divider/border lines, screws, letter fragments)
+  comps=comps.filter(c=>c.h>sh*0.42&&c.w>c.h*0.09&&c.area>sh*1.2);
+  if(comps.length>slot.digits)
+    comps=comps.sort((a,b)=>b.h*b.w-a.h*a.w).slice(0,slot.digits);
+  comps.sort((a,b)=>a.x-b.x);
+  return comps.map(c=>({x:sx+c.x,y:sy+c.y,w:c.w,h:c.h}));
+}
+async function readPlateCrop(bmp,box){
+  const mkCanvas=(x,y,w,h,scale,filter)=>{
+    const cv=document.createElement("canvas");
+    cv.width=Math.max(2,Math.round(w*scale));cv.height=Math.max(2,Math.round(h*scale));
+    const cx=cv.getContext("2d");cx.fillStyle="#fff";cx.fillRect(0,0,cv.width,cv.height);
+    if(filter)cx.filter=filter;
+    cx.drawImage(bmp,x,y,w,h,0,0,cv.width,cv.height);return cv;};
+  const cropCv=mkCanvas(box.x,box.y,box.w,box.h,Math.max(1,900/box.w),"grayscale(1) contrast(1.35)");
+  const cropUrl=cropCv.toDataURL("image/jpeg",0.9);
+  const result={box,cropUrl,slots:{},plate:null,method:"",raw:{}};
+  // 1) slot OCR with Tesseract (Persian), each slot constrained by format
+  try{
+    if(!window.Tesseract)await loadTesseract();
+    const worker=await Tesseract.createWorker(["fas"]);
+    try{
+      for(const slot of PLATE_SLOTS){
+        const sx=box.x+slot.x0*box.w,sy=box.y+slot.y0*box.h;
+        const sw=(slot.x1-slot.x0)*box.w,sh=(slot.y1-slot.y0)*box.h;
+        if(slot.digits){
+          // segment each digit, then OCR single characters left-to-right
+          const chars=segmentSlotChars(bmp,box,slot);
+          result.raw[slot.key+"Chars"]=chars.length;
+          let digs="";
+          if(chars.length===slot.digits){
+            for(const ch of chars){
+              const pad=Math.max(4,ch.w*0.18);
+              const cv=mkCanvas(ch.x-pad,ch.y-pad,ch.w+pad*2,ch.h+pad*2,
+                Math.max(3,180/ch.h),"grayscale(1) contrast(1.4)");
+              const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+              let bestDigit="",bestConf=-1;
+              for(const psm of ["8","10"]){
+                try{await worker.setParameters({tessedit_pageseg_mode:psm,
+                  tessedit_char_whitelist:"۰۱۲۳۴۵۶۷۸۹0123456789"});}catch(e){}
+                const {data}=await worker.recognize(blob);
+                const got=faDigits(String(data.text||"")).replace(/\D/g,"");
+                if(got&&(data.confidence||0)>bestConf){bestConf=data.confidence||0;bestDigit=got[0];}
+              }
+              digs+=bestDigit||"?";
+            }
+          }
+          if(digs.length===slot.digits&&!digs.includes("?")){result.slots[slot.key]=digs;continue;}
+          result.raw[slot.key+"Seg"]=digs;
+        }
+        const pad=sw*0.06;
+        const cv=mkCanvas(sx-pad,sy,sw+pad*2,sh,Math.max(2,260/sw),"grayscale(1) contrast(1.5)");
+        const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+        try{await worker.setParameters({tessedit_pageseg_mode:"7",
+          tessedit_char_whitelist:slot.digits?"۰۱۲۳۴۵۶۷۸۹0123456789":IR_PLATE_LETTERS});}catch(e){}
+        const {data}=await worker.recognize(blob);
+        const raw=String(data.text||"").trim();result.raw[slot.key]=raw;
+        if(slot.digits){
+          const digs=faDigits(raw).replace(/\D/g,"");
+          result.slots[slot.key]=digs.length===slot.digits?digs:"";
+        }else{
+          const letters=raw.replace(new RegExp("[^"+IR_PLATE_LETTERS+"]","g"),"");
+          result.slots[slot.key]=letters.length?letters[0]:"";
+        }
+      }
+      // whole-crop OCR as a second opinion
+      try{await worker.setParameters({tessedit_pageseg_mode:"7",
+        tessedit_char_whitelist:"۰۱۲۳۴۵۶۷۸۹0123456789"+IR_PLATE_LETTERS+"- "});}catch(e){}
+      const blob=await new Promise(r=>cropCv.toBlob(r,"image/png"));
+      const {data}=await worker.recognize(blob);
+      result.raw.whole=String(data.text||"").trim();
+    }finally{await worker.terminate();}
+  }catch(e){result.raw.ocrError=String(e&&e.message||e);}
+  const s=result.slots;
+  result.plate=plateObj(s.first2,s.letter,s.next3,s.cityCode)
+    ||extractPlates(result.raw.whole||"")[0]||null;
+  if(result.plate)result.method="برش پلاک + OCR بخش‌بندی‌شده";
+  // 2) AI vision on the crop only, if OCR could not complete the format
+  if(!result.plate){
+    try{
+      const v=await aiVisionOnce(cropUrl);
+      const cand=[...(v.plates||[]).map(p=>normalizePlate(p)).filter(Boolean),
+        ...extractPlates([...(v.texts||[]),...(v.signs||[])].join(" "))];
+      if(cand.length){result.plate=cand[0];result.method="برش پلاک + AI بینایی روی برش";}
+      result.raw.ai=v;
+    }catch(e){result.raw.aiError=String(e&&e.message||e);}
+  }
+  return result;
+}
+async function loadTesseract(){
+  await new Promise((res,rej)=>{
+    const sc=document.createElement("script");
+    sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    sc.onload=res;sc.onerror=()=>rej(new Error("OCR library failed to load"));
+    document.head.appendChild(sc);
+    setTimeout(()=>rej(new Error("OCR library timeout")),20000);
+  });
+}
+/* Full plate pipeline on an uploaded photo. */
+async function detectAndReadPlates(file){
+  try{
+    agentSay("دنبال ناحیه‌ی پلاک در خودِ عکس می‌گردم (نوار آبی چپ، حاشیه و کادر کد شهر راست)، بعد برشش می‌زنم و بخش‌بخش می‌خوانم.");
+    const bmp=await createImageBitmap(file);
+    const scale=Math.min(1,900/Math.max(bmp.width,bmp.height));
+    const cv=document.createElement("canvas");
+    cv.width=Math.round(bmp.width*scale);cv.height=Math.round(bmp.height*scale);
+    cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
+    const img=cv.getContext("2d").getImageData(0,0,cv.width,cv.height);
+    const boxes=detectPlatePixels(img).map(b=>({x:b.x/scale,y:b.y/scale,w:b.w/scale,h:b.h/scale,
+      score:b.score,blue:b.blue,border:b.border}));
+    if(!boxes.length){
+      await finding("🚗 تشخیص پلاک","ناحیه‌ی پلاکی در عکس پیدا نشد (خودرو نیست، یا پلاک خیلی کوچک/کج/تار است).","unknown",55,"about:plate-detect");
+      return;
+    }
+    S.plateBoxes=boxes;
+    const found=[];
+    for(const box of boxes.slice(0,2)){
+      const r=await readPlateCrop(bmp,box);
+      if(!S.plateCrop)S.plateCrop=r.cropUrl;
+      await finding("🚗 ناحیه‌ی پلاک پیدا شد",
+        "موقعیت در عکس: x="+Math.round(box.x/bmp.width*100)+"٪، y="+Math.round(box.y/bmp.height*100)+
+        "٪، پهنای "+Math.round(box.w/bmp.width*100)+"٪ عکس | امتیاز تشخیص "+box.score.toFixed(2)+
+        " | نوار آبی چپ: "+Math.round((box.blue||0)*100)+"٪"+
+        "\nخواندن بخش‌ها از چپ: ["+(r.slots.first2||"؟؟")+"] ["+(r.slots.letter||"؟")+"] ["+
+        (r.slots.next3||"؟؟؟")+"] [ایران "+(r.slots.cityCode||"؟؟")+"]"+
+        (r.plate?"\nپلاک کامل: "+r.plate.plate+" ("+r.method+")":"\nپلاک کامل خوانده نشد؛ رقم حدس زده نمی‌شود."),
+        r.plate?"inference":"unknown",r.plate?82:55,"about:plate-detect");
+      if(r.plate)found.push(r.plate);
+    }
+    if(found.length)await reportPlates(found,"تشخیص ناحیه + برش + خواندن بخش‌بندی‌شده");
+  }catch(e){
+    await finding("🚗 تشخیص پلاک","اجرا نشد ("+String(e&&e.message||e)+")","unknown",40,"about:plate-detect");
+  }
 }
 
 async function taskImage(file,imgUrl,t,hint){
@@ -1516,6 +1850,7 @@ async function taskImage(file,imgUrl,t,hint){
     }
     if(texts.length)spawn("place","تحلیل نشونه‌های متن جاسازی‌شده عکس",1,tt=>analyzeImageClues(texts.join("\n"),tt),t&&t.id);
     spawn("image","🧠 تحلیل هوش مصنوعی بینایی عکس",1,tt=>analyzeAiVision(file,tt),t&&t.id);
+    spawn("image","🚗 تشخیص ناحیه و خواندن پلاک",1,tt=>detectAndReadPlates(file),t&&t.id);
     spawn("image","🌍 GeoCLIP/StreetCLIP حدس کشور",1,tt=>geoClip(file),t&&t.id);
     spawn("place","✅ راستی‌آزمایی گزینه‌ها (OSM/Wikimedia)",2,tt=>verifyAllCandidates(),t&&t.id);
     try{
@@ -1944,6 +2279,7 @@ function renderSummary(){
   }
   if(S.imageInfo){const im=S.imageInfo;title="🖼️ نتیجه عکس";
     ch=(im.preview?'<img class="preview" src="'+im.preview+'">':"")+
+    (S.plateCrop?'<h3>🚗 برش ناحیه‌ی پلاک (تشخیص خودکار)</h3><img class="preview" src="'+S.plateCrop+'">':"")+
     '<div class="kv"><div><b>فایل</b>'+esc(im.name)+" ("+im.sizeKB+' KB)</div>'+
     '<div><b>دوربین</b>'+esc(im.camera||"ثبت نشده")+"</div>"+
     '<div><b>زمان ثبت</b>'+esc(im.dt||"ثبت نشده")+"</div>"+
@@ -2059,6 +2395,7 @@ function reportHtml(){
   "<br>تسک: "+S.done+"/"+S.tasks.length+" | یافته: "+S.findings.length+" | منبع مستقل: "+S.sources.size+"</p>"+
   "<h2>✅ خلاصه ساده — چی پیدا شد، چی نشد؟</h2><div class='plain'>"+plain.map(x=>"<p>"+esc(x)+"</p>").join("")+"</div>"+
   (im&&im.preview?"<h2>🖼️ خود عکس</h2><img class='preview' src='"+im.preview+"'>":"")+
+  (S.plateCrop?"<h2>🚗 برش ناحیه‌ی پلاک</h2><img class='preview' src='"+S.plateCrop+"'>":"")+
   (im?"<h2>📷 مشخصات عکس (EXIF)</h2><div class='card'><p>فایل: "+esc(im.name)+" ("+im.sizeKB+" KB)<br>دوربین: "+esc(im.camera||"ثبت نشده")+"<br>زمان ثبت: "+esc(im.dt||"ثبت نشده")+"<br>GPS: "+(im.gps?im.gps.lat.toFixed(6)+", "+im.gps.lon.toFixed(6):"داخل عکس نیست")+(im.texts&&im.texts.length?"<br>متن جاسازی‌شده: "+esc(im.texts.join(" | ")):"")+"</p></div>":"")+
   (S.ocrText?"<h2>🔤 متن خوانده‌شده از عکس (OCR فارسی/عربی/انگلیسی)</h2><div class='card'><p>"+esc(S.ocrText)+"</p><p class='sub'>اطمینان OCR: "+S.ocrConf+"٪</p></div>"
     :(im?"<h2>🔤 متن عکس (OCR)</h2><div class='card'><p>متنی از این عکس خوانده نشد؛ تابلو/نوشته مشخصی نبود یا کیفیت کافی نبود.</p></div>":""))+
