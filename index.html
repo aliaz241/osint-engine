@@ -197,9 +197,9 @@ details.raw>summary{cursor:pointer;font-weight:750;padding:14px 16px;background:
 <div><h3>🧠 دلیل ایجنت (ساده)</h3><div id="agentLog" class="log">آماده‌ام؛ بگو چی رو پیدا کنم.</div></div>
 </div></div>
 <div class="card hidden" id="summaryCard"><h2>✦ یافته‌ها — چی پیدا شد، چی نشد؟</h2><div id="summary"></div></div>
-<div class="card hidden" id="mapCard"><h2>🗺️ مکان روی نقشه، هوایی و ماهواره</h2>
+<div class="card hidden" id="mapCard"><h2>🗺️ مکان روی نقشه و ماهواره</h2>
 <div class="layerbtns" id="layerBtns">
-<button data-layer="map">🗺️ نقشه</button><button data-layer="aerial">🛩️ هوایی</button><button data-layer="satellite" class="on">🛰️ ماهواره</button>
+<button data-layer="map">🗺️ نقشه</button><button data-layer="satellite" class="on">🛰️ ماهواره</button>
 <button data-zoom="1">＋ بزرگ‌نمایی</button><button data-zoom="-1">－ کوچک‌نمایی</button></div>
 <div class="mapbox" id="mapBox"></div><div id="mapViews"></div><div id="pins"></div>
 <h3>🧩 المان‌های شاخص و تطبیق با ماهواره</h3>
@@ -925,11 +925,11 @@ async function analyzeImageClues(text,t){
     S.places.push({name:String(top.p.display_name),lat:+top.p.lat,lon:+top.p.lon,type:"از نشونه عکس",web:""});
     S.verdict="از نشونه‌های متن عکس ("+top.clues.join("، ")+") این مکان محتمل‌ترین گزینه است و پینش روی نقشه آمده؛ قطعی نیست، چون بر پایه‌ی متن تابلوست نه GPS.";
   }else{
-    // still show best candidate on map/aerial/satellite, clearly unverified,
+    // still show best candidate on map/satellite, clearly unverified,
     // so the user can match distinctive elements against satellite imagery
     S.places.push({name:String(top.p.display_name),lat:+top.p.lat,lon:+top.p.lon,type:"گزینه تأییدنشده — با المان شاخص چک کن",web:""});
     ranked.slice(1,4).forEach(r=>S.places.push({name:String(r.p.display_name),lat:+r.p.lat,lon:+r.p.lon,type:"گزینه تأییدنشده",web:""}));
-    S.verdict="بهترین گزینه مکانی روی نقشه، هوایی و ماهواره پایین آمده ولی هنوز تأییدنشده است؛ المان‌های شاخص عکس را در نمای ماهواره پیدا و تیک بزن. سه تطابق مستقل یعنی مکان تأیید شده. کشور را بدون شواهد حدس نمی‌زنم.";
+    S.verdict="بهترین گزینه مکانی روی نقشه و ماهواره پایین آمده ولی هنوز تأییدنشده است؛ المان‌های شاخص عکس را در نمای ماهواره پیدا و تیک بزن. سه تطابق مستقل یعنی مکان تأیید شده. کشور را بدون شواهد حدس نمی‌زنم.";
   }
 }
 
@@ -1135,14 +1135,10 @@ function graphSvg(nodes,edges){
 
 function favicon(url){try{return "https://www.google.com/s2/favicons?domain="+new URL(url).hostname+"&sz=64";}catch(e){return "";}}
 
-/* ---------- map / aerial / satellite tile views with pin ---------- */
+/* ---------- map / satellite tile views with pin ---------- */
 const MAP={layer:"satellite",zoom:16,center:null,placeKey:""};
 const LAYERS={
  map:{fa:"🗺️ نقشه",attrib:"© OpenStreetMap",urls:(z,x,y)=>["https://tile.openstreetmap.org/"+z+"/"+x+"/"+y+".png"]},
- aerial:{fa:"🛩️ هوایی",attrib:"Esri World Imagery + برچسب‌ها",urls:(z,x,y)=>[
-   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+z+"/"+y+"/"+x,
-   "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/"+z+"/"+y+"/"+x,
-   "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/"+z+"/"+y+"/"+x]},
  satellite:{fa:"🛰️ ماهواره",attrib:"Esri World Imagery",urls:(z,x,y)=>[
    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+z+"/"+y+"/"+x]}
 };
@@ -1180,8 +1176,8 @@ function renderMap(places){
  $("mapBox").dataset.sig=sig;
  $("mapBox").innerHTML=tileMapHtml(MAP.layer,p,MAP.zoom,360)+
   '<p class="sub">نمای اصلی: <b>'+LAYERS[MAP.layer].fa+'</b> — با موس/انگشت بکش تا جابه‌جا شود. پین روی مختصات پیدا‌شده است.</p>';
- // all three views at once, like the examples: map + aerial + satellite
- $("mapViews").innerHTML='<div class="mapviews">'+["map","aerial","satellite"].map(l=>
+ // both views at once: map + satellite
+ $("mapViews").innerHTML='<div class="mapviews">'+["map","satellite"].map(l=>
    '<figure><figcaption>'+LAYERS[l].fa+'</figcaption>'+tileMapHtml(l,p,Math.max(14,MAP.zoom-1),210)+'</figure>').join("")+"</div>"+
   ((S.imageInfo&&S.imageInfo.preview)?
    '<h3>🔍 مقایسه عکس با ماهواره</h3><div class="compare"><div><b>عکس تو</b><img src="'+S.imageInfo.preview+'"></div>'+
@@ -1191,8 +1187,7 @@ function renderMap(places){
   (x.type?' <span class="tag inference">'+esc(x.type)+'</span>':"")+"<br>"+
   '<span class="mono">'+x.lat.toFixed(5)+", "+x.lon.toFixed(5)+"</span> "+
   '<a target="_blank" href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">نقشه ↗</a> · '+
-  '<a target="_blank" href="https://www.google.com/maps/@?api=1&map_action=map&center='+x.lat+","+x.lon+'&zoom=17&basemap=satellite">ماهواره گوگل ↗</a> · '+
-  '<a target="_blank" href="https://www.bing.com/maps?cp='+x.lat+"~"+x.lon+'&lvl=17&style=a">هوایی بینگ ↗</a>'+
+  '<a target="_blank" href="https://www.google.com/maps/@?api=1&map_action=map&center='+x.lat+","+x.lon+'&zoom=17&basemap=satellite">ماهواره گوگل ↗</a>'+
   (x.web?' · <a target="_blank" href="'+esc(x.web)+'">وب‌سایت رسمی ↗</a>':"")+"</div>").join("");
  // drag to pan (main + views share centre)
  document.querySelectorAll("[data-tilemap]").forEach(el=>{
@@ -1373,8 +1368,8 @@ function reportHtml(){
     '<div class="thumbs"><figure><img src="'+tileThumb(x.lat,x.lon,15,"map")+'"><figcaption>🗺️ نقشه</figcaption></figure>'+
     '<figure><img src="'+tileThumb(x.lat,x.lon,15,"sat")+'"><figcaption>🛰️ ماهواره</figcaption></figure></div>'+
     '<a href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">نقشه بزرگ ↗</a> · '+
-    '<a href="https://www.google.com/maps/@?api=1&map_action=map&center='+x.lat+","+x.lon+'&zoom=17&basemap=satellite">ماهواره گوگل ↗</a> · '+
-    '<a href="https://www.bing.com/maps?cp='+x.lat+"~"+x.lon+'&lvl=17&style=a">هوایی بینگ ↗</a></div>').join("");
+    '<a href="https://www.google.com/maps/@?api=1&map_action=map&center='+x.lat+","+x.lon+'&zoom=17&basemap=satellite">ماهواره گوگل ↗</a>'+
+    '</div>').join("");
   const candCards=(S.candidates||[]).map((c,i)=>'<div class="card"><b>گزینه '+(i+1)+": "+esc(c.name)+"</b> <span class='tag'>امتیاز شواهد "+c.score+"</span>"+
     "<p>نشونه‌ها: "+esc(c.clues.join("، "))+"</p><p class='mono'>"+c.lat.toFixed(5)+", "+c.lon.toFixed(5)+"</p>"+
     '<div class="thumbs"><figure><img src="'+tileThumb(c.lat,c.lon,15,"map")+'"><figcaption>🗺️ نقشه</figcaption></figure>'+
