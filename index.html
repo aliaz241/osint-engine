@@ -97,7 +97,7 @@ details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;p
 <div class="row"><input id="caseName" placeholder="نام پرونده / شخص"><button class="ghost" id="caseCreate">+ ساخت پرونده</button></div>
 <div id="caseList" class="sub">پرونده‌ای نیست.</div>
 <div id="caseDetail" class="hidden">
-<h3 id="caseTitle"></h3><div id="caseItems"></div>
+<h3 id="caseTitle"></h3><div id="caseItems"></div><div id="caseFaces"></div>
 <input id="evTitle" placeholder="عنوان داده دستی (مثلاً عکس پروفایل، شماره، لینک)">
 <input id="evDetail" placeholder="جزئیات / آیدی / ایمیل / شماره / لینک / یادداشت">
 <label class="sub">عکس یا فایل تصویری: <input type="file" id="evFile" accept="image/*"></label>
@@ -139,6 +139,7 @@ details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;p
 
 <div class="card hidden" id="summaryCard"><h2>✅ خلاصه نتیجه — چی پیدا شد، چی نشد؟</h2><div id="summary"></div></div>
 <div class="card hidden" id="mapCard"><h2>🗺️ نقشه</h2><div class="mapbox" id="mapBox"></div><div id="pins"></div></div>
+<div class="card hidden" id="faceCard"><h2>🧑 اسکن چهره (محلی)</h2><div id="faces"></div><p class="sub">تشخیص چهره روی همین دستگاه انجام می‌شود؛ عکس و داده چهره به هیچ سرور یا دیتابیس بیرونی ارسال نمی‌شود و شخص ناشناس از بیرون شناسایی نمی‌شود. برچسب شخص را در پرونده خودت تعیین می‌کنی تا چهره‌ها از هم جدا شوند.</p></div>
 <div class="card hidden" id="cardsCard"><h2 id="cardsTitle">نتیجه‌ها</h2><div id="cards"></div></div>
 <details class="raw"><summary>🔧 جزئیات فنی و داده خام (گراف، تسک‌ها، دفتر شواهد)</summary>
 <div class="grid">
@@ -221,7 +222,7 @@ return x.map(v=>[0,8,16,24].map(sh=>((v>>sh)&255).toString(16).padStart(2,"0")).
 
 /* ---------- engine state ---------- */
 let S=null;
-function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set()};}
+function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],faces:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set()};}
 function node(id,label,kind){if(!S.nodes.has(id))S.nodes.set(id,{id,label,kind:kind||"asset"});}
 function edge(a,b,rel){S.edges.push({a,b,rel});}
 function enode(id,label){if(!S.enodes.has(id))S.enodes.set(id,{id,label});}
@@ -995,7 +996,7 @@ function graphSvg(nodes,edges){
 
 function favicon(url){try{return "https://www.google.com/s2/favicons?domain="+new URL(url).hostname+"&sz=64";}catch(e){return "";}}
 function renderSummary(){
-  const has=S&&(S.verdict||S.profiles.length||S.places.length||S.emailInfo||S.imageInfo||S.shadowInfo);
+  const has=S&&(S.verdict||S.profiles.length||S.places.length||S.emailInfo||S.imageInfo||S.shadowInfo||(S.faces&&S.faces.length));
   $("summaryCard").classList.toggle("hidden",!has);
   if(!has)return;
   let h='<div class="verdict">'+esc(S.verdict||"تحقیق در حال اجراست…")+"</div>";
@@ -1026,6 +1027,7 @@ function renderSummary(){
       '<a target="_blank" href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">باز کردن در نقشه بزرگ ↗</a>'+
       (x.web?' · <a target="_blank" href="'+esc(x.web)+'">وب‌سایت رسمی ↗</a>':"")+"</div>").join("");
   }
+  const fc=$("faceCard");if(fc){fc.classList.toggle("hidden",!(S.faces&&S.faces.length));if(S.faces&&S.faces.length)$("faces").innerHTML=faceCardsHtml(S.faces,false);}
   // cards
   let ch="",title="نتیجه‌ها";
   if(S.profiles.length){title="👤 حساب‌های پیدا‌شده";
@@ -1239,12 +1241,86 @@ $("runBtn").onclick=async()=>{
       spawn("shadow","کرونولوکیشن سایه",0,t=>taskShadow(lat,lon,date,az,ratio,t));
     }
     $("status").textContent="تحقیق در حال اجراست؛ تسک‌ها و نشونه‌ها زنده اضافه می‌شوند…";
-    render();await runQueue();render();
+    render();await runQueue();await scanFacesFromState();render();
     $("status").textContent="تمام شد ✅ جواب ساده پایین آمده؛ جزئیات فنی اگر خواستی در بخش بسته‌ی زیر است.";
   }catch(err){$("status").textContent="⚠ "+(err.message||err);}
   btn.disabled=false;
 };
 function guard0(url){const keep=S;S=newState("guard");const ok=guard(url);S=keep;return ok;}
+
+/* ---------- local face detection (MediaPipe BlazeFace via CDN; no external identification) ---------- */
+let faceDetectorPromise=null;
+async function loadFaceDetector(){
+  if(faceDetectorPromise)return faceDetectorPromise;
+  faceDetectorPromise=(async()=>{
+    const vision=await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+    const fileset=await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+    return vision.FaceDetector.createFromOptions(fileset,{
+      baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"},
+      runningMode:"IMAGE",minDetectionConfidence:0.5});
+  })();
+  return faceDetectorPromise;
+}
+function loadImg(src){return new Promise((res,rej)=>{const im=new Image();im.crossOrigin="anonymous";im.onload=()=>res(im);im.onerror=rej;im.src=src;});}
+function faceCrop(im,b){
+  const pad=0.35,x=Math.max(0,b.originX-b.width*pad),y=Math.max(0,b.originY-b.height*pad);
+  const w=Math.min(im.naturalWidth-x,b.width*(1+pad*2)),h=Math.min(im.naturalHeight-y,b.height*(1+pad*2));
+  const cv=document.createElement("canvas");cv.width=160;cv.height=160;
+  cv.getContext("2d").drawImage(im,x,y,w,h,0,0,160,160);
+  try{return cv.toDataURL("image/jpeg",0.82);}catch(e){return "";}
+}
+async function scanFaceImage(src,label,site){
+  const det=await loadFaceDetector();const im=await loadImg(src);
+  const out=det.detect(im);const found=[];
+  for(const d of (out.detections||[])){
+    const b=d.boundingBox,score=(d.categories&&d.categories[0]&&d.categories[0].score)||0;
+    found.push({id:await sha256(src+"|"+b.originX+","+b.originY+","+b.width),label,site:site||"",source:src,
+      box:{x:b.originX,y:b.originY,w:b.width,h:b.height,imgW:im.naturalWidth,imgH:im.naturalHeight},
+      score:Math.round(score*100),crop:faceCrop(im,b),person:"",at:new Date().toLocaleString("fa-IR")});
+  }
+  return found;
+}
+async function scanFacesFromState(){
+  if(!S)return;
+  const targets=[];const seen=new Set();
+  (S.profiles||[]).forEach(pr=>{if(pr.avatar&&!seen.has(pr.avatar)){seen.add(pr.avatar);targets.push({src:pr.avatar,label:pr.site,site:pr.site});}});
+  (S.cats.images||[]).forEach(it=>{const src=it.avatar||it.url;if(src&&/^https?:|^data:image/.test(src)&&!seen.has(src)){seen.add(src);targets.push({src,label:it.title,site:it.title});}});
+  if(S.imageInfo&&S.imageInfo.preview&&!seen.has(S.imageInfo.preview))targets.push({src:S.imageInfo.preview,label:"عکس آپلودی",site:"عکس"});
+  if(!targets.length)return;
+  S.faces=S.faces||[];
+  let scanned=0,failed=0;
+  for(const t of targets.slice(0,24)){
+    try{const fs=await scanFaceImage(t.src,t.label,t.site);scanned++;
+      fs.forEach(f=>{if(!S.faces.some(x=>x.id===f.id))S.faces.push(f);});
+    }catch(e){failed++;}
+    renderSummary();
+  }
+  if(S.faces.length){
+    await finding("اسکن چهره محلی",S.faces.length+" چهره در "+scanned+" عکس پروفایل/عکس پیدا شد"+(failed?"؛ "+failed+" عکس به‌خاطر محدودیت دسترسی خوانده نشد":"")+". چهره‌ها پایین جدا نشان داده شده‌اند و اگر پرونده‌ای باز باشد، برش چهره‌ها در همان پرونده روی دستگاه ذخیره می‌شود.","fact",90,"about:face-local");
+    addCat("images","اسکن چهره",S.faces.length+" چهره پیدا و جدا شد؛ برچسب شخص در پرونده تعیین می‌شود.",90,"about:face-local");
+    saveFacesToActiveCase();
+  }else{
+    await finding("اسکن چهره محلی","در عکس‌های بررسی‌شده چهره‌ای پیدا نشد"+(failed?"؛ "+failed+" عکس خوانده نشد":"")+".","unknown",65,"about:face-local");
+  }
+  render();
+}
+function saveFacesToActiveCase(){
+  const c=(typeof cases!=="undefined")?cases[activeCase]:null;
+  if(!c||!S||!S.faces||!S.faces.length)return;
+  c.faces=c.faces||[];
+  S.faces.forEach(f=>{if(!c.faces.some(x=>x.id===f.id))c.faces.push(f);});
+  saveCases();renderCases();
+}
+function faceCardsHtml(faces,editable){
+  if(!faces||!faces.length)return "";
+  const groups={};faces.forEach(f=>{const k=f.person||"بدون برچسب";groups[k]=(groups[k]||0)+1;});
+  return '<div class="chips">'+Object.entries(groups).map(([k,v])=>'<span class="chip n">🧑 '+esc(k)+": "+v+" چهره</span>").join("")+'</div>'+
+  '<div class="pcards">'+faces.map((f,i)=>'<div class="pcard">'+(f.crop?'<img class="preview" style="max-height:170px" src="'+f.crop+'">':"")+
+    '<span class="nm">چهره '+(i+1)+' — '+esc(f.site||f.label||"")+'</span><p>اطمینان تشخیص: '+f.score+'٪<br>موقعیت در عکس: '+Math.round(f.box.x)+","+Math.round(f.box.y)+" ("+Math.round(f.box.w)+"×"+Math.round(f.box.h)+')</p>'+
+    (editable?'<input data-face-person="'+esc(f.id)+'" placeholder="نام/برچسب شخص (مثلاً شخص ۱)" value="'+esc(f.person||"")+'">':(f.person?'<p><b>'+esc(f.person)+'</b></p>':""))+
+    (f.source&&/^https?:/.test(f.source)?'<a class="open" target="_blank" href="'+esc(f.source)+'">عکس منبع ↗</a>':"")+"</div>").join("")+"</div>";
+}
+
 /* ---------- password gate + cases (local only) ---------- */
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}},
 set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
@@ -1274,7 +1350,9 @@ function renderCases(){
     $("caseItems").innerHTML=c.items.length?c.items.map(it=>
       '<div class="catitem">'+(it.img?'<img class="preview" style="max-height:180px" src="'+it.img+'">':"")+
       "<b>"+esc(it.title)+"</b><p>"+esc(it.detail)+'</p><span class="sub">'+esc(it.at)+"</span></div>").join("")
-      :'<p class="sub">داده دستی ندارد؛ عکس، آیدی، شماره، لینک یا یادداشت اضافه کن.</p>';}
+      :'<p class="sub">داده دستی ندارد؛ عکس، آیدی، شماره، لینک یا یادداشت اضافه کن.</p>';
+    $("caseFaces").innerHTML=(c.faces&&c.faces.length)?'<h3>🧑 اسکن چهره پرونده</h3>'+faceCardsHtml(c.faces,true):"";
+    document.querySelectorAll("[data-face-person]").forEach(inp=>inp.onchange=()=>{const f=(c.faces||[]).find(x=>x.id===inp.dataset.facePerson);if(f){f.person=inp.value.trim();saveCases();renderCases();}});}
 }
 $("caseCreate").onclick=()=>{const n=$("caseName").value.trim();if(!n)return;
   cases.push({name:n,items:[],created:new Date().toISOString()});activeCase=cases.length-1;
@@ -1304,7 +1382,7 @@ $("caseFeed").onclick=async()=>{
   if(!emails.length&&!phones.length&&!handles.length&&!urls.length)
     spawn("name","نام پرونده: "+c.name,0,t=>taskName(c.name,t));
   $("status").textContent="موتور با نشونه‌های پرونده «"+c.name+"» تغذیه شد…";
-  render();await runQueue();render();
+  render();await runQueue();await scanFacesFromState();render();
   $("status").textContent="تمام شد ✅ نتیجه پرونده پایین آمده.";
 };
 $("caseDelete").onclick=()=>{if(activeCase===null)return;cases.splice(activeCase,1);activeCase=null;saveCases();renderCases();};
