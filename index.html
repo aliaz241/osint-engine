@@ -703,22 +703,24 @@ async function ocrImage(file){
       setTimeout(()=>rej(new Error("OCR library timeout")),20000);
     });
   }
-  const worker=await Tesseract.createWorker(["eng","fas","ara"]);
+  const worker=await Tesseract.createWorker(["eng","fas","ara"]);try{await worker.setParameters({tessedit_pageseg_mode:"11"});}catch(e){}
   try{
     const {data}=await worker.recognize(file);
     let best={text:(data.text||"").trim(),conf:Math.round(data.confidence||0)};
-    if(best.conf<70){ // second pass: upscale + grayscale/contrast helps small signs
+    if(best.conf<85||best.text.length<20){ // extra passes: upscale + grayscale/contrast helps small signs
       try{
         const bmp=await createImageBitmap(file);
         const scale=Math.min(2.5,2400/Math.max(bmp.width,bmp.height)||1);
         const cv=document.createElement("canvas");
         cv.width=Math.round(bmp.width*scale);cv.height=Math.round(bmp.height*scale);
-        const cx=cv.getContext("2d");cx.filter="grayscale(1) contrast(1.4)";
-        cx.drawImage(bmp,0,0,cv.width,cv.height);
-        const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
-        if(blob){const d2=await worker.recognize(blob);
-          const t2=(d2.data.text||"").trim(),c2=Math.round(d2.data.confidence||0);
-          if(t2.length>best.text.length||c2>best.conf)best={text:t2,conf:Math.max(c2,best.conf)};}
+        for(const filt of ["grayscale(1) contrast(1.4)","grayscale(1) contrast(2) brightness(1.15)","grayscale(1) invert(1) contrast(1.6)"]){
+          const cx=cv.getContext("2d");cx.filter=filt;cx.drawImage(bmp,0,0,cv.width,cv.height);
+          const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+          if(blob){const d2=await worker.recognize(blob);
+            const t2=(d2.data.text||"").trim(),c2=Math.round(d2.data.confidence||0);
+            if(t2.length>best.text.length)best={text:t2,conf:Math.max(c2,best.conf)};}
+          if(best.text.length>40&&best.conf>=70)break;
+        }
       }catch(e){}
     }
     return best;
@@ -771,6 +773,11 @@ async function analyzeImageClues(text,t){
   await finding("نشونه‌های استخراج‌شده از عکس",
     clues.map(c=>"• "+c.kind+": «"+c.value+"»").join("\n"),"inference",70,"about:clues");
   clues.forEach(c=>addCat("location","نشونه عکس: "+c.kind,c.value,70,"about:clues"));
+  const tld=(text.match(/\.([a-z]{2})\b/gi)||[]).join(" ");
+  const phoneCc=(text.match(/\+(\d{1,3})[\s\-()]/g)||[]).join(" ");
+  await finding("موجودی نشونه‌های عکس (Clue Inventory)",
+    "تابلو/متن: "+clues.length+" نشونه | خط: "+(scripts[0]?scripts[0][0]:"نامشخص")+" | پسوند دامنه: "+(tld||"—")+" | کد کشور تلفن: "+(phoneCc||"—")+"\nموارد بصری برای چک دستی در عکس: سمت رانندگی، رنگ خط وسط جاده، جدول خیابان، تیر/بولارد، پلاک خودرو، معماری و سقف، پوشش گیاهی و خاک، سایه‌ها. هرکدام که در عکس می‌بینی یک تطابق مستقل حساب می‌شود؛ بدون ۳ تطابق مستقل مکان قطعی نیست.",
+    "inference",65,"about:clue-inventory");
   // Search each strong clue; score candidates by evidence, require margin
   const cand={};
   for(const clue of clues.filter(c=>c.score>=30).slice(0,5)){
@@ -809,7 +816,11 @@ async function analyzeImageClues(text,t){
     return;
   }
   const top=ranked[0],second=ranked[1];
-  const confident=top.score>=70&&(!second||top.score-second.score>=20||top.clues.length>=2);
+  const independent=new Set(top.clues).size;
+  const confident=top.score>=80&&independent>=3&&(!second||top.score-second.score>=20);
+  await finding("چک‌لیست شواهد ژئولوکیشن (قیف Bellingcat)",
+    "۱) EXIF/GPS بررسی شد ۲) OCR و خط/زبان ۳) کد کشور تلفن و پسوند دامنه ۴) موجودی نشونه‌ها: تابلو/خیابان/مغازه/برند/معماری/پوشش گیاهی/سمت رانندگی/پلاک ۵) جست‌وجوی معکوس (Lens/Yandex/Bing/TinEye) ۶) رتبه‌بندی گزینه‌ها ۷) تأیید روی نقشه ۸) سایه/خورشید برای زمان.\nتطابق‌های مستقل گزینه اول: "+independent+" از حداقل ۳ لازم برای نتیجه مطمئن."+(confident?"":" پس نتیجه قطعی اعلام نمی‌شود."),
+    "inference",70,"about:funnel");
   for(const r of ranked.slice(0,4)){
     await finding((r===top&&confident?"مکان محتمل از نشونه‌های عکس: ":"گزینه مکانی (تأییدنشده): ")+String(r.p.display_name).slice(0,110),
       "امتیاز شواهد: "+r.score+" | نشونه‌ها: "+r.clues.join("، ")+
@@ -1262,7 +1273,7 @@ async function loadFaceDetector(){
     const fileset=await vision.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
     return vision.FaceDetector.createFromOptions(fileset,{
       baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite"},
-      runningMode:"IMAGE",minDetectionConfidence:0.5});
+      runningMode:"IMAGE",minDetectionConfidence:0.3});
   })();
   return faceDetectorPromise;
 }
@@ -1276,7 +1287,22 @@ function faceCrop(im,b){
 }
 async function scanFaceImage(src,label,site){
   const det=await loadFaceDetector();const im=await loadImg(src);
-  const out=det.detect(im);const found=[];
+  let out=det.detect(im);
+  if(!(out.detections||[]).length){ // preprocessing fallbacks for clear-face misses
+    for(const filt of ["brightness(1.25) contrast(1.3)","contrast(1.5) saturate(0.6)"]){
+      const cv=document.createElement("canvas");const sc=Math.min(2,1600/Math.max(im.naturalWidth,1));
+      cv.width=Math.round(im.naturalWidth*sc);cv.height=Math.round(im.naturalHeight*sc);
+      const cx=cv.getContext("2d");cx.filter=filt;cx.drawImage(im,0,0,cv.width,cv.height);
+      out=det.detect(cv);
+      if((out.detections||[]).length){out.detections.forEach(d=>{const b=d.boundingBox;b.originX/=sc;b.originY/=sc;b.width/=sc;b.height/=sc;});break;}
+    }
+  }
+  if(!(out.detections||[]).length&&window.FaceDetector){try{
+    const fd=new FaceDetector({fastMode:false,maxDetectedFaces:10});
+    const faces=await fd.detect(im);
+    out={detections:faces.map(f=>({boundingBox:{originX:f.boundingBox.x,originY:f.boundingBox.y,width:f.boundingBox.width,height:f.boundingBox.height},categories:[{score:0.8}]}))};
+  }catch(e){}}
+  const found=[];
   for(const d of (out.detections||[])){
     const b=d.boundingBox,score=(d.categories&&d.categories[0]&&d.categories[0].score)||0;
     found.push({id:await sha256(src+"|"+b.originX+","+b.originY+","+b.width),label,site:site||"",source:src,
