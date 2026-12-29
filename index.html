@@ -295,7 +295,7 @@ return x.map(v=>[0,8,16,24].map(sh=>((v>>sh)&255).toString(16).padStart(2,"0")).
 
 /* ---------- engine state ---------- */
 let S=null;
-function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],faces:[],places:[],elements:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set(),agentLog:[]};}
+function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],faces:[],places:[],elements:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set(),agentLog:[],clues:[],candidates:[],ocrText:'',ocrConf:0,faceScan:null,running:false,finishedAt:null};}
 function node(id,label,kind){if(!S.nodes.has(id))S.nodes.set(id,{id,label,kind:kind||"asset"});}
 function edge(a,b,rel){S.edges.push({a,b,rel});}
 function enode(id,label){if(!S.enodes.has(id))S.enodes.set(id,{id,label});}
@@ -856,7 +856,7 @@ async function analyzeImageClues(text,t){
   if(scripts.length)await finding("خط/زبان متن عکس",
     scripts.map(([n,c])=>n+" ("+c+" حرف)").join("، ")+
     " — خط به‌تنهایی کشور را ثابت نمی‌کند؛ فقط یک نشونه‌ی ضعیف است.","inference",55,"about:ocr-script");
-  const clues=extractClues(text);
+  const clues=extractClues(text);S.clues=clues;
   if(!clues.length){
     await finding("نشونه‌ی مکانی در عکس","اسم خاص، نام مغازه/خیابان، برند یا دامنه‌ی مشخصی از متن عکس استخراج نشد؛ بدون نشونه، کشور یا شهر حدس زده نمی‌شود.","unknown",65,"about:clues");
     if(!S.verdict)S.verdict="از متن این عکس نشونه‌ی مشخصی (اسم مغازه، خیابان، برند یا دامنه) درنیامد، پس مکان را حدس نمی‌زنم. جست‌وجوی معکوس با لینک عمومی عکس راه بعدی است.";
@@ -902,6 +902,7 @@ async function analyzeImageClues(text,t){
     }
   }
   const ranked=Object.values(cand).sort((a,b)=>b.score-a.score);
+  S.candidates=ranked.slice(0,4).map(r=>({name:String(r.p.display_name),lat:+r.p.lat,lon:+r.p.lon,score:r.score,clues:r.clues}));
   if(!ranked.length){
     await finding("مکان از روی نشونه‌ها","نشونه‌ها روی نقشه نتیجه‌ای ندادند؛ مکان نامشخص است و حدس زده نمی‌شود.","unknown",60,"about:clues");
     if(!S.verdict||/GPS/.test(S.verdict))S.verdict="نشونه‌های متن عکس روی نقشه پیدا نشدند؛ مکان را حدس نمی‌زنم. جست‌وجوی معکوس عکس را امتحان کن.";
@@ -990,7 +991,7 @@ async function taskImage(file,imgUrl,t,hint){
     try{
       const ocr=await Promise.race([ocrImage(file),
         new Promise((_,rej)=>setTimeout(()=>rej(new Error("OCR timeout")),60000))]);
-      if(ocr.text){if(S.imageInfo)S.imageInfo.ocr=ocr.text.slice(0,500);
+      if(ocr.text){S.ocrText=ocr.text;S.ocrConf=ocr.conf;if(S.imageInfo)S.imageInfo.ocr=ocr.text.slice(0,2000);
         await finding("متن خوانده‌شده از عکس (OCR)",ocr.text.slice(0,500),
           ocr.conf>=60?"fact":"inference",Math.max(30,ocr.conf),"about:ocr");
         spawn("place","تحلیل نشونه‌های متن عکس",1,tt=>analyzeImageClues(ocr.text,tt),t&&t.id);
@@ -1336,25 +1337,82 @@ function render(){renderAgent();
 }
 
 /* ---------- report ---------- */
+function tileThumb(lat,lon,z,layer){
+  const n=Math.pow(2,z),x=Math.floor((lon+180)/360*n);
+  const y=Math.floor((1-Math.log(Math.tan(lat*Math.PI/180)+1/Math.cos(lat*Math.PI/180))/Math.PI)/2*n);
+  return layer==="sat"
+    ?"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+z+"/"+y+"/"+x
+    :"https://tile.openstreetmap.org/"+z+"/"+x+"/"+y+".png";
+}
 function reportHtml(){
   if(!S)return"";
+  const done=!S.running&&S.tasks.every(t=>t.status==="تمام");
   const rows=S.findings.map(f=>"<tr><td><b>"+esc(f.title)+"</b></td><td>"+esc(f.detail)+
-    "</td><td>"+f.kind+"</td><td>"+f.conf+"٪</td><td>"+esc(f.source)+"</td><td>"+esc(f.hash)+"</td></tr>").join("");
-  const tasks=S.tasks.map(t=>"<li>"+esc(t.skill)+" — "+esc(t.label)+" ("+esc(t.status)+")</li>").join("");
-  const goals=S.goals.map(g=>"<li>"+(g.proven?"✔":"…")+" "+esc(g.text)+"</li>").join("");
-  return'<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><title>گزارش اوسینت</title>'+
-  '<style>body{font-family:Tahoma,system-ui;background:#0a0a0c;color:#f5f5f7;padding:24px;line-height:2}'+
+    "</td><td>"+({fact:"واقعیت",inference:"استنباط",unknown:"نامشخص"}[f.kind]||f.kind)+"</td><td>"+f.conf+"٪</td><td>"+esc(f.source)+"</td><td>"+esc(f.hash)+"</td></tr>").join("");
+  const tasks=S.tasks.map(t=>"<li>"+(t.status==="تمام"?"✅":t.status==="در حال اجرا"?"⏳":"🕐")+" "+esc(t.skill)+" — "+esc(t.label)+" ("+esc(t.status)+")</li>").join("");
+  const goals=S.goals.map(g=>"<li>"+(g.proven?"✔ اثبات‌شده":"… اثبات نشد")+" "+esc(g.text)+"</li>").join("");
+  const im=S.imageInfo;
+  // plain-language summary: what was found / not found
+  const plain=[];
+  plain.push(S.verdict||"تحقیق تمام شد.");
+  if(im){
+    plain.push("📷 دوربین: "+(im.camera||"ثبت نشده")+" | زمان ثبت: "+(im.dt||"ثبت نشده")+" | GPS داخل عکس: "+(im.gps?("هست ("+im.gps.lat.toFixed(5)+", "+im.gps.lon.toFixed(5)+")"):"نیست"));
+    plain.push("🔤 متن خوانده‌شده از عکس (OCR): "+(S.ocrText?("«"+S.ocrText.slice(0,400)+"» (اطمینان "+S.ocrConf+"٪)"):"متنی خوانده نشد"));
+  }
+  if(S.faces&&S.faces.length)plain.push("🧑 چهره: "+S.faces.length+" چهره پیدا شد"+(S.faceScan?" (در "+S.faceScan.scanned+" عکس بررسی‌شده)":""));
+  else if(S.faceScan)plain.push("🧑 چهره: در "+S.faceScan.scanned+" عکس بررسی‌شده چهره‌ای پیدا نشد"+(S.faceScan.failed?"؛ "+S.faceScan.failed+" عکس خوانده نشد":""));
+  if(S.clues&&S.clues.length)plain.push("🧩 نشونه‌های مکان از عکس: "+S.clues.map(c=>c.kind+" «"+c.value+"»").join("، "));
+  if(S.candidates&&S.candidates.length)plain.push("📍 گزینه‌های مکان: "+S.candidates.map(c=>c.name.slice(0,70)+" (امتیاز "+c.score+")").join(" | "));
+  else if(S.places&&S.places.length)plain.push("📍 مکان: "+S.places.map(x=>x.name.slice(0,80)).join(" | "));
+  if(S.profiles&&S.profiles.length)plain.push("👤 حساب‌ها: "+S.profiles.map(pr=>pr.site+(pr.cls==="confirmed"?" ✔":" ؟")).join("، "));
+  if(S.counts)plain.push("شمارش سایت‌ها: پیدا شد "+S.counts.confirmed+"، محتمل "+S.counts.probable+"، نیست "+S.counts.absent+"، نامشخص "+S.counts.unknown);
+  const cats=Object.entries(S.cats||{}).filter(([,v])=>v.length).map(([k,v])=>
+    "<h3>"+CAT_FA[k]+" ("+v.length+")</h3>"+v.map(it=>'<div class="card">'+(it.avatar?'<img class="av" src="'+esc(it.avatar)+'"> ':"")+"<b>"+esc(it.title)+"</b> <span class='tag'>"+it.conf+"٪</span><p>"+esc(it.detail)+"</p>"+(it.url?'<a href="'+esc(it.url)+'">منبع / باز کردن ↗</a>':"")+"</div>").join("")).join("");
+  const placeCards=(S.places||[]).map(x=>'<div class="card"><b>📍 '+esc(x.name)+"</b>"+(x.type?" <span class='tag'>"+esc(x.type)+"</span>":"")+
+    "<p class='mono'>"+x.lat.toFixed(5)+", "+x.lon.toFixed(5)+"</p>"+
+    '<div class="thumbs"><figure><img src="'+tileThumb(x.lat,x.lon,15,"map")+'"><figcaption>🗺️ نقشه</figcaption></figure>'+
+    '<figure><img src="'+tileThumb(x.lat,x.lon,15,"sat")+'"><figcaption>🛰️ ماهواره</figcaption></figure></div>'+
+    '<a href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">نقشه بزرگ ↗</a> · '+
+    '<a href="https://www.google.com/maps/@?api=1&map_action=map&center='+x.lat+","+x.lon+'&zoom=17&basemap=satellite">ماهواره گوگل ↗</a> · '+
+    '<a href="https://www.bing.com/maps?cp='+x.lat+"~"+x.lon+'&lvl=17&style=a">هوایی بینگ ↗</a></div>').join("");
+  const candCards=(S.candidates||[]).map((c,i)=>'<div class="card"><b>گزینه '+(i+1)+": "+esc(c.name)+"</b> <span class='tag'>امتیاز شواهد "+c.score+"</span>"+
+    "<p>نشونه‌ها: "+esc(c.clues.join("، "))+"</p><p class='mono'>"+c.lat.toFixed(5)+", "+c.lon.toFixed(5)+"</p>"+
+    '<div class="thumbs"><figure><img src="'+tileThumb(c.lat,c.lon,15,"map")+'"><figcaption>🗺️ نقشه</figcaption></figure>'+
+    '<figure><img src="'+tileThumb(c.lat,c.lon,15,"sat")+'"><figcaption>🛰️ ماهواره</figcaption></figure></div></div>').join("");
+  return'<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>گزارش اوسینت</title>'+
+  '<style>body{font-family:Tahoma,system-ui;background:#0a0a0c;color:#f5f5f7;padding:20px;line-height:1.9;max-width:900px;margin:auto}'+
   'table{width:100%;border-collapse:collapse;font-size:13px}td,th{border:1px solid #333;padding:8px;text-align:right;vertical-align:top}'+
-  'h1{font-size:24px}.sub{color:#a1a1a6}</style>'+
-  "<h1>گزارش موتور اوسینت</h1><p class='sub'>هدف: "+esc(S.goal)+"<br>زمان: "+esc(S.started.toLocaleString("fa-IR"))+
-  "<br>تسک: "+S.tasks.length+" | یافته: "+S.findings.length+" | منبع مستقل: "+S.sources.size+"</p>"+
-  "<h2>خلاصه</h2><p>"+esc(S.verdict||"")+"</p>"+
-  (S.profiles&&S.profiles.length?"<h2>حساب‌های پیدا‌شده (با داده واقعی پروفایل)</h2>"+S.profiles.map(pr=>'<div style="border:1px solid #333;border-radius:14px;padding:12px;margin:10px 0">'+(pr.avatar?'<img src="'+esc(pr.avatar)+'" style="width:56px;height:56px;border-radius:50%;vertical-align:middle"> ':"")+"<b>"+esc(pr.site)+"</b> "+(pr.cls==="confirmed"?"✔ قطعاً هست":"؟ محتمل")+"<p>"+esc(pr.detail||"")+'</p><a href="'+esc(pr.url)+'">باز کردن پروفایل</a></div>').join(""):"")+(S.places&&S.places.length?"<h2>مکان: نقشه، هوایی، ماهواره</h2>"+S.places.map(x=>"<p>📍 "+esc(x.name)+" ("+x.lat.toFixed(5)+", "+x.lon.toFixed(5)+")<br><a href=\"https://www.openstreetmap.org/?mlat="+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+"\">نقشه</a> · <a href=\"https://www.google.com/maps/@?api=1&map_action=map&center="+x.lat+","+x.lon+"&zoom=17&basemap=satellite\">ماهواره</a> · <a href=\"https://www.bing.com/maps?cp="+x.lat+"~"+x.lon+"&lvl=17&style=a\">هوایی</a></p>").join(""):"")+(S.elements&&S.elements.length?"<h2>المان‌های شاخص و تطبیق ماهواره</h2><ul>"+S.elements.map(e=>"<li>"+(e.matched?"✅":"🧩")+" "+esc(e.name)+" ("+esc(e.source)+")</li>").join("")+"</ul>":"")+"<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
+  'h1{font-size:24px}h2{margin-top:28px}.sub{color:#a1a1a6}.card{border:1px solid #333;border-radius:14px;padding:12px;margin:10px 0}'+
+  '.tag{background:#1c2b1c;color:#7ee787;border-radius:20px;padding:1px 10px;font-size:12px}.mono{direction:ltr;text-align:left;font-family:monospace}'+
+  '.av{width:52px;height:52px;border-radius:50%;vertical-align:middle;object-fit:cover}.preview{max-width:100%;border-radius:14px}'+
+  '.thumbs{display:flex;gap:10px;flex-wrap:wrap}.thumbs figure{margin:0;flex:1;min-width:220px}.thumbs img{width:100%;border-radius:12px}'+
+  '.plain{background:#14201a;border:1px solid #245c38;border-radius:16px;padding:14px 18px}.log{background:#111;border-radius:12px;padding:12px;font-size:13px;white-space:pre-wrap}'+
+  'a{color:#7cc4ff}img.face{width:140px;height:140px;object-fit:cover;border-radius:12px}</style>'+
+  "<h1>گزارش موتور اوسینت</h1><p class='sub'>هدف: "+esc(S.goal)+"<br>شروع: "+esc(S.started.toLocaleString("fa-IR"))+
+  (S.finishedAt?"<br>پایان: "+esc(S.finishedAt.toLocaleString("fa-IR")):"")+
+  "<br>وضعیت: "+(done?"✅ تحقیق کامل تمام شده":"⚠ تحقیق هنوز تمام نشده بود")+
+  "<br>تسک: "+S.done+"/"+S.tasks.length+" | یافته: "+S.findings.length+" | منبع مستقل: "+S.sources.size+"</p>"+
+  "<h2>✅ خلاصه ساده — چی پیدا شد، چی نشد؟</h2><div class='plain'>"+plain.map(x=>"<p>"+esc(x)+"</p>").join("")+"</div>"+
+  (im&&im.preview?"<h2>🖼️ خود عکس</h2><img class='preview' src='"+im.preview+"'>":"")+
+  (im?"<h2>📷 مشخصات عکس (EXIF)</h2><div class='card'><p>فایل: "+esc(im.name)+" ("+im.sizeKB+" KB)<br>دوربین: "+esc(im.camera||"ثبت نشده")+"<br>زمان ثبت: "+esc(im.dt||"ثبت نشده")+"<br>GPS: "+(im.gps?im.gps.lat.toFixed(6)+", "+im.gps.lon.toFixed(6):"داخل عکس نیست")+(im.texts&&im.texts.length?"<br>متن جاسازی‌شده: "+esc(im.texts.join(" | ")):"")+"</p></div>":"")+
+  (S.ocrText?"<h2>🔤 متن خوانده‌شده از عکس (OCR فارسی/عربی/انگلیسی)</h2><div class='card'><p>"+esc(S.ocrText)+"</p><p class='sub'>اطمینان OCR: "+S.ocrConf+"٪</p></div>"
+    :(im?"<h2>🔤 متن عکس (OCR)</h2><div class='card'><p>متنی از این عکس خوانده نشد؛ تابلو/نوشته مشخصی نبود یا کیفیت کافی نبود.</p></div>":""))+
+  (S.clues&&S.clues.length?"<h2>🧩 نشونه‌های استخراج‌شده (Clue Inventory)</h2><ul>"+S.clues.map(c=>"<li>"+esc(c.kind)+": «"+esc(c.value)+"» (امتیاز "+c.score+")</li>").join("")+"</ul>":"")+
+  (candCards?"<h2>📍 گزینه‌های مکان با نقشه و ماهواره</h2>"+candCards:"")+
+  (placeCards?"<h2>🗺️ مکان: نقشه و ماهواره</h2>"+placeCards:"")+
+  (S.elements&&S.elements.length?"<h2>🧩 المان‌های شاخص و تطبیق ماهواره</h2><ul>"+S.elements.map(e=>"<li>"+(e.matched?"✅ تطابق تأییدشده: ":"🧩 ")+esc(e.name)+" ("+esc(e.source)+")</li>").join("")+"</ul><p>تطابق‌ها: "+S.elements.filter(e=>e.matched).length+" از "+S.elements.length+" — حداقل ۳ تطابق مستقل یعنی مکان تأیید شده.</p>":"")+
+  (S.faces&&S.faces.length?"<h2>🧑 چهره‌های پیدا‌شده (اسکن محلی)</h2>"+S.faces.map((f,i)=>'<div class="card">'+(f.crop?'<img class="face" src="'+f.crop+'"> ':"")+"<b>چهره "+(i+1)+(f.person?" — "+esc(f.person):"")+"</b><p>منبع: "+esc(f.site||f.label||"")+" | اطمینان تشخیص: "+f.score+"٪ | موقعیت در عکس: "+Math.round(f.box.x)+","+Math.round(f.box.y)+"</p></div>").join("")
+    :(S.faceScan?"<h2>🧑 اسکن چهره</h2><div class='card'><p>در "+S.faceScan.scanned+" عکس بررسی‌شده چهره‌ای پیدا نشد"+(S.faceScan.failed?"؛ "+S.faceScan.failed+" عکس خوانده نشد":"")+".</p></div>":""))+
+  (S.profiles&&S.profiles.length?"<h2>👤 حساب‌های پیدا‌شده (با داده واقعی پروفایل)</h2>"+S.profiles.map(pr=>'<div class="card">'+(pr.avatar?'<img class="av" src="'+esc(pr.avatar)+'"> ':"")+"<b>"+esc(pr.site)+"</b> "+(pr.cls==="confirmed"?"✔ قطعاً هست":"؟ محتمل")+"<p>"+esc(pr.detail||"")+'</p><a href="'+esc(pr.url)+'">باز کردن پروفایل ↗</a></div>').join(""):"")+
+  (cats?"<h2>🗂️ داده‌ها دسته‌بندی‌شده</h2>"+cats:"")+
+  "<h2>⚡ لاگ ایجنت برنامه‌ریز</h2><div class='log'>"+esc((S.agentLog||[]).join("\n")||"—")+"</div>"+
+  "<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
   "<h2>تسک‌ها (برنامه‌ریز و عنکبوت نشونه‌ها)</h2><ul>"+tasks+"</ul>"+
   "<h2>یافته‌ها و دفتر شواهد</h2><table><tr><th>یافته</th><th>جزئیات</th><th>نوع</th><th>اطمینان</th><th>منبع</th><th>هش</th></tr>"+rows+"</table>"+
-  "<p class='sub'>فقط اطلاعات عمومی بررسی شده است. یکسان بودن نام کاربری ثابت نمی‌کند حساب‌ها مال یک نفرند؛ موارد «محتمل» نیازمند باز کردن دستی‌اند.</p></html>";
+  "<p class='sub'>فقط اطلاعات عمومی بررسی شده است. یکسان بودن نام کاربری ثابت نمی‌کند حساب‌ها مال یک نفرند؛ موارد «محتمل» نیازمند باز کردن دستی‌اند. مکان بدون GPS و بدون سه تطابق مستقل قطعی نیست.</p></html>";
 }
-$("reportBtn").onclick=()=>{
+$("reportBtn").onclick=async()=>{
+  if(runPromise&&S&&S.running){$("status").textContent="⏳ تحقیق هنوز تمام نشده؛ صبر می‌کنم OCR و اسکن چهره و همه تسک‌ها تمام شوند، بعد گزارش کامل را می‌دهم…";try{await runPromise;}catch(e){}}
   if(!S||!S.findings.length){$("status").textContent="اول یک تحقیق اجرا کن، بعد گزارش بگیر.";return;}
   const html=reportHtml();const name="osint-report-"+Date.now()+".html";
   if(window.Native&&Native.saveReport)Native.saveReport(name,html);
@@ -1423,8 +1481,10 @@ function detectMode(v,file){
   if(/\s/.test(v)||/[\u0600-\u06FF]/.test(v))return{mode:"place",value:v};
   return{mode:"username",value:v.replace(/^@+/,"")};
 }
-$("runBtn").onclick=async()=>{
-  const btn=$("runBtn");btn.disabled=true;
+let runPromise=null;
+$("runBtn").onclick=()=>{runPromise=runInvestigation();return runPromise;};
+async function runInvestigation(){
+  const btn=$("runBtn");btn.disabled=true;const rb=$("reportBtn");if(rb){rb.disabled=true;rb.textContent="⏳ صبر کن تحقیق تمام شود…";}
   try{
     const det=detectMode($("smartInput").value,$("smartFile").files[0]);mode=det.mode;
     if(det.mode==="username")$("inUser").value=det.value;
@@ -1471,14 +1531,14 @@ $("runBtn").onclick=async()=>{
       spawn("shadow","کرونولوکیشن سایه",0,t=>taskShadow(lat,lon,date,az,ratio,t));
     }
     $("status").textContent="تحقیق در حال اجراست؛ تسک‌ها و نشونه‌ها زنده اضافه می‌شوند…";
-    render();await runQueue();await scanFacesFromState();
+    S.running=true;render();await runQueue();agentSay("حالا چهره‌ها را روی همین دستگاه اسکن می‌کنم…");await scanFacesFromState();S.running=false;S.finishedAt=new Date();agentSay("تحقیق کامل تمام شد؛ گزارش حالا همه بخش‌ها را دارد.");
     if(S&&!S.findings.length)await finding("نتیجه‌ای پیدا نشد","هیچ منبع عمومی برای این ورودی جواب نداد؛ ورودی را کامل‌تر کن (شهر برای مکان، راهنما کنار عکس، گونه دیگر آیدی).","unknown",50,"about:empty");
     if(S&&!S.verdict)S.verdict="تحقیق تمام شد؛ یافته‌ها پایین آمده‌اند.";
     render();
     $("status").textContent="تمام شد ✅ جواب ساده پایین آمده؛ جزئیات فنی اگر خواستی در بخش بسته‌ی زیر است.";
-  }catch(err){$("status").textContent="⚠ "+(err.message||err);}
-  btn.disabled=false;
-};
+  }catch(err){$("status").textContent="⚠ "+(err.message||err);if(S){S.running=false;S.finishedAt=new Date();}}
+  btn.disabled=false;const rb2=$("reportBtn");if(rb2){rb2.disabled=false;rb2.textContent="⬇ گزارش کامل";}
+}
 function guard0(url){const keep=S;S=newState("guard");const ok=guard(url);S=keep;return ok;}
 
 /* ---------- local face detection (MediaPipe BlazeFace via CDN; no external identification) ---------- */
@@ -1534,7 +1594,7 @@ async function scanFacesFromState(){
   (S.profiles||[]).forEach(pr=>{if(pr.avatar&&!seen.has(pr.avatar)){seen.add(pr.avatar);targets.push({src:pr.avatar,label:pr.site,site:pr.site});}});
   (S.cats.images||[]).forEach(it=>{const src=it.avatar||it.url;if(src&&/^https?:|^data:image/.test(src)&&!seen.has(src)){seen.add(src);targets.push({src,label:it.title,site:it.title});}});
   if(S.imageInfo&&S.imageInfo.preview&&!seen.has(S.imageInfo.preview))targets.push({src:S.imageInfo.preview,label:"عکس آپلودی",site:"عکس"});
-  if(!targets.length)return;
+  if(!targets.length){S.faceScan={scanned:0,failed:0,targets:0};await finding("اسکن چهره محلی","عکسی برای اسکن چهره پیدا نشد.","unknown",50,"about:face-local");return;}
   S.faces=S.faces||[];
   let scanned=0,failed=0;
   for(const t of targets.slice(0,24)){
@@ -1543,6 +1603,7 @@ async function scanFacesFromState(){
     }catch(e){failed++;}
     renderSummary();
   }
+  S.faceScan={scanned,failed,targets:targets.length};
   if(S.faces.length){
     await finding("اسکن چهره محلی",S.faces.length+" چهره در "+scanned+" عکس پروفایل/عکس پیدا شد"+(failed?"؛ "+failed+" عکس به‌خاطر محدودیت دسترسی خوانده نشد":"")+". چهره‌ها پایین جدا نشان داده شده‌اند و اگر پرونده‌ای باز باشد، برش چهره‌ها در همان پرونده روی دستگاه ذخیره می‌شود.","fact",90,"about:face-local");
     addCat("images","اسکن چهره",S.faces.length+" چهره پیدا و جدا شد؛ برچسب شخص در پرونده تعیین می‌شود.",90,"about:face-local");
