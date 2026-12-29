@@ -67,6 +67,14 @@ details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;p
 @media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;height:auto;padding:14px 16px 6px}.nav{display:flex;overflow-x:auto;gap:6px}.nav button{width:auto;white-space:nowrap;padding:10px 14px}.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}aside .card{display:none}}
 .cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}.catbox{border:1px solid var(--line,#333);border-radius:16px;padding:12px}.catbox h3{margin:0 0 8px}.catitem{border-top:1px solid #ffffff14;padding:8px 0}.catitem p{margin:4px 0;color:#c7c7cc;word-break:break-word}
 </style>
+<div id="gate" style="position:fixed;inset:0;background:#0a0a0c;z-index:99;display:flex;align-items:center;justify-content:center;padding:20px">
+<div class="card" style="max-width:380px;width:100%;text-align:center">
+<div class="logo">OSINT<span>.</span></div>
+<p class="sub" id="gateText">برای ورود رمز را وارد کن.</p>
+<input id="gatePass" type="password" placeholder="رمز ورود" autocomplete="current-password">
+<button class="go" id="gateBtn" style="width:100%">ورود</button>
+<p class="sub" id="gateErr"></p>
+</div></div>
 <div class="layout">
 <aside>
 <div class="logo">OSINT<span>.</span></div>
@@ -85,6 +93,19 @@ details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;p
 <div class="top"><div><h1>موتور اوسینت</h1><div class="sub" id="status">هدف را بده؛ برنامه‌ریز تسک‌های ریز می‌سازد و هر نشونه کوچک تسک تازه می‌زاید.</div></div>
 <button class="ghost" id="reportBtn">⬇ گزارش کامل</button></div>
 
+<div class="card" id="caseCard"><h2>🗂️ پرونده‌ها</h2>
+<div class="row"><input id="caseName" placeholder="نام پرونده / شخص"><button class="ghost" id="caseCreate">+ ساخت پرونده</button></div>
+<div id="caseList" class="sub">پرونده‌ای نیست.</div>
+<div id="caseDetail" class="hidden">
+<h3 id="caseTitle"></h3><div id="caseItems"></div>
+<input id="evTitle" placeholder="عنوان داده دستی (مثلاً عکس پروفایل، شماره، لینک)">
+<input id="evDetail" placeholder="جزئیات / آیدی / ایمیل / شماره / لینک / یادداشت">
+<label class="sub">عکس یا فایل تصویری: <input type="file" id="evFile" accept="image/*"></label>
+<div class="row"><button class="ghost" id="evAdd">+ افزودن به پرونده</button>
+<button class="ghost" id="caseFeed">🔎 تغذیه موتور با نشونه‌های پرونده</button></div>
+<div class="row"><button class="ghost" id="passChange">تغییر رمز ورود</button>
+<button class="ghost" id="caseDelete">حذف پرونده</button></div>
+</div></div>
 <div class="card" id="formCard">
 <div class="hero">چی رو می‌خوای پیدا کنی؟</div>
 <p class="sub">نام کاربری، ایمیل، اسم یک مکان، لینک عکس، یا مختصات و جهت سایه رو همین‌جا بنویس؛ خودم تشخیص می‌دم چیه و جواب ساده رو اول نشون می‌دم.</p>
@@ -995,6 +1016,37 @@ $("tabs").addEventListener("click",e=>{
 });
 $("shDate").value=new Date().toISOString().slice(0,10);
 document.querySelectorAll("[data-ex]").forEach(b=>b.onclick=()=>{$("smartInput").value=b.dataset.ex;$("smartInput").focus();});
+async function taskPhone(phone,t){
+  const digits=phone.replace(/[^0-9]/g,"");
+  const intl=digits.startsWith("0")?"98"+digits.slice(1):digits;
+  node("phone:"+intl,"📱 +"+intl);
+  addCat("contact","شماره تلفن","+"+intl,100,"about:input");
+  await finding("شماره نرمال‌شده","+"+intl+" — کشور: "+(intl.startsWith("98")?"ایران (+98)":"کد بین‌المللی "+intl.slice(0,3)),"fact",100,"about:input");
+  for(const [name,url] of [["Telegram","https://t.me/+"+intl],["WhatsApp","https://wa.me/"+intl]]){
+    const r=await httpGet(url,{proxyFirst:true,timeout:12000});
+    const pm=profileMeta(r.body||"");
+    const hit=name==="Telegram"&&pm.name&&!/^telegram\b/i.test(pm.name);
+    if(hit){addCat("accounts",name+" — +"+intl,(pm.name?"نام نمایشی: "+pm.name:"")+(pm.bio?" | بیو: "+pm.bio:""),90,url,url,pm.avatar);
+      if(pm.avatar)addCat("images","آواتار "+name,"عکس پروفایل عمومی",85,url,pm.avatar,pm.avatar);
+      await finding("حساب عمومی "+name+" با این شماره","نام نمایشی: "+pm.name+(pm.bio?" | بیو: "+pm.bio:""),"fact",90,url);}
+    else await finding(name+" با این شماره","از بیرون قابل تأیید نیست (ممکن است حساب داشته باشد ولی عمومی نباشد). لینک بررسی دستی: "+url,"unknown",30,url);
+  }
+  S.verdict="شماره +"+intl+" بررسی شد. فقط نشونه‌های عمومی (تلگرام/واتساپ) چک شدند؛ نام صاحب شماره از منابع عمومی قابل اثبات نیست مگر خودش عمومی کرده باشد.";
+}
+async function taskName(name,t){
+  node("name:"+name,"🪪 "+name);
+  addCat("identity","نام جست‌وجوشده",name,100,"about:input");
+  const gh=await httpGet("https://api.github.com/search/users?q="+encodeURIComponent(name)+"&per_page=5");
+  try{const j=JSON.parse(gh.body);for(const it of (j.items||[])){
+    addCat("accounts","GitHub — @"+it.login,"نام جست‌وجو: "+name+" | امتیاز تطابق: "+Math.round(it.score||0),60,it.html_url,it.html_url,it.avatar_url);
+    spawn("username","آیدی از جست‌وجوی نام: "+it.login,1,tt=>taskUsername(it.login,tt,{variantOf:"name"}),t&&t.id);
+  }if(j.total_count)await finding("جست‌وجوی نام در GitHub",j.total_count+" کاربر با این نام/نشونه؛ آیدی‌های برتر عنکبوتی بررسی شدند.","inference",60,"https://api.github.com/search/users?q="+encodeURIComponent(name));}catch(e){}
+  const wk=await httpGet("https://fa.wikipedia.org/w/api.php?action=query&list=search&srsearch="+encodeURIComponent(name)+"&format=json&origin=*");
+  try{const j=JSON.parse(wk.body);const hits=(j.query&&j.query.search)||[];
+    hits.slice(0,3).forEach(h=>addCat("identity","ویکی‌پدیا: "+h.title,String(h.snippet||"").replace(/<[^>]+>/g," "),70,"https://fa.wikipedia.org/wiki/"+encodeURIComponent(h.title.replace(/ /g,"_"))));
+    if(hits.length)await finding("جست‌وجوی نام در ویکی‌پدیا",hits.map(h=>h.title).join("، "),"inference",70,"https://fa.wikipedia.org/");}catch(e){}
+  S.verdict="نام «"+name+"» در منابع عمومی جست‌وجو شد؛ هر آیدی پیدا‌شده خودکار بررسی شد. هم‌نامی ثابت نمی‌کند همان شخص است.";
+}
 function detectMode(v,file){
   v=(v||"").trim();
   if(file)return{mode:"image"};
@@ -1002,6 +1054,8 @@ function detectMode(v,file){
   const sh=v.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(\d{4}-\d{2}-\d{2})\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?$/);
   if(sh)return{mode:"shadow",lat:sh[1],lon:sh[2],date:sh[3],az:sh[4],ratio:sh[5]||""};
   if(/^https?:\/\//i.test(v))return{mode:"image",value:v};
+  if(/^(\+|00)?[0-9][0-9\s\-]{8,16}$/.test(v))return{mode:"phone",value:v};
+  if(/^name:/i.test(v))return{mode:"name",value:v.replace(/^name:/i,"").trim()};
   if(/\s/.test(v)||/[\u0600-\u06FF]/.test(v))return{mode:"place",value:v};
   return{mode:"username",value:v.replace(/^@+/,"")};
 }
@@ -1014,12 +1068,18 @@ $("runBtn").onclick=async()=>{
     if(det.mode==="place")$("inPlace").value=det.value;
     if(det.mode==="image"){$("inImgUrl").value=det.value||"";}
     if(det.mode==="shadow"){$("shLat").value=det.lat;$("shLon").value=det.lon;$("shDate").value=det.date;$("shAz").value=det.az;$("shRatio").value=det.ratio;}
-    $("status").textContent="تشخیص دادم: "+({username:"نام کاربری",email:"ایمیل",place:"مکان",image:"عکس",shadow:"سایه"}[det.mode])+" — در حال بررسی…";
+    $("status").textContent="تشخیص دادم: "+({username:"نام کاربری",email:"ایمیل",place:"مکان",image:"عکس",shadow:"سایه",phone:"شماره تلفن",name:"نام"}[det.mode])+" — در حال بررسی…";
     if(mode==="username"){
       const u=$("inUser").value.trim().replace(/^@/,"");
       if(!u)throw new Error("نام کاربری را وارد کن");
       S=newState("نام کاربری: "+u);
       spawn("username","بررسی نام کاربری "+u+" در "+SITES.length+" سایت + APIها",0,t=>taskUsername(u,t));
+    }else if(mode==="phone"){
+      S=newState("شماره: "+det.value);
+      spawn("phone","بررسی عمومی شماره "+det.value,0,t=>taskPhone(det.value,t));
+    }else if(mode==="name"){
+      S=newState("نام: "+det.value);
+      spawn("name","جست‌وجوی عمومی نام "+det.value,0,t=>taskName(det.value,t));
     }else if(mode==="email"){
       const e=$("inEmail").value.trim();
       if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))throw new Error("ایمیل معتبر وارد کن");
@@ -1053,4 +1113,71 @@ $("runBtn").onclick=async()=>{
   btn.disabled=false;
 };
 function guard0(url){const keep=S;S=newState("guard");const ok=guard(url);S=keep;return ok;}
+/* ---------- password gate + cases (local only) ---------- */
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}},
+set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
+async function passHash(pw){return sha256("osint-gate|"+pw);}
+async function gateInit(){
+  const stored=LS.get("osintPassHash",null);
+  if(!stored)$("gateText").textContent="اولین ورود: رمز خودت را تعیین کن. از این به بعد سایت فقط با همین رمز باز می‌شود.";
+  $("gateBtn").onclick=async()=>{
+    const pw=$("gatePass").value;
+    if(pw.length<4){$("gateErr").textContent="رمز حداقل ۴ حرف باشد.";return;}
+    const h=await passHash(pw);
+    if(!stored){LS.set("osintPassHash",h);$("gate").style.display="none";}
+    else if(h===stored){$("gate").style.display="none";}
+    else{$("gateErr").textContent="رمز اشتباه است.";}
+  };
+  $("gatePass").addEventListener("keydown",e=>{if(e.key==="Enter")$("gateBtn").click();});
+}
+let cases=LS.get("osintCases",[]),activeCase=null;
+function saveCases(){LS.set("osintCases",cases);}
+function renderCases(){
+  $("caseList").innerHTML=cases.length?cases.map((c,i)=>
+    '<button class="ghost" data-case="'+i+'" style="margin:3px">🗂️ '+esc(c.name)+" ("+c.items.length+' داده)</button>').join(""):"پرونده‌ای نیست؛ یکی بساز.";
+  document.querySelectorAll("[data-case]").forEach(b=>b.onclick=()=>{activeCase=+b.dataset.case;renderCases();});
+  const c=cases[activeCase];
+  $("caseDetail").classList.toggle("hidden",!c);
+  if(c){$("caseTitle").textContent="پرونده: "+c.name;
+    $("caseItems").innerHTML=c.items.length?c.items.map(it=>
+      '<div class="catitem">'+(it.img?'<img class="preview" style="max-height:180px" src="'+it.img+'">':"")+
+      "<b>"+esc(it.title)+"</b><p>"+esc(it.detail)+'</p><span class="sub">'+esc(it.at)+"</span></div>").join("")
+      :'<p class="sub">داده دستی ندارد؛ عکس، آیدی، شماره، لینک یا یادداشت اضافه کن.</p>';}
+}
+$("caseCreate").onclick=()=>{const n=$("caseName").value.trim();if(!n)return;
+  cases.push({name:n,items:[],created:new Date().toISOString()});activeCase=cases.length-1;
+  $("caseName").value="";saveCases();renderCases();};
+$("evAdd").onclick=()=>{
+  const c=cases[activeCase];if(!c)return;
+  const title=$("evTitle").value.trim()||"داده دستی",detail=$("evDetail").value.trim();
+  const f=$("evFile").files[0];
+  const done=img=>{c.items.push({title,detail,img:img||"",at:new Date().toLocaleString("fa-IR")});
+    $("evTitle").value="";$("evDetail").value="";$("evFile").value="";saveCases();renderCases();};
+  if(f){const r=new FileReader();r.onload=()=>done(String(r.result).slice(0,900000));r.readAsDataURL(f);}
+  else done("");
+};
+$("caseFeed").onclick=async()=>{
+  const c=cases[activeCase];if(!c)return;
+  const blob=c.items.map(i=>i.title+" "+i.detail).join("\n");
+  S=newState("پرونده: "+c.name);
+  c.items.forEach(it=>addCat("identity","داده دستی پرونده: "+it.title,it.detail,100,"about:case","",it.img||""));
+  const emails=[...new Set(blob.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)||[])];
+  const phones=[...new Set(blob.match(/(\+98|0)?9\d{9}/g)||[])];
+  const handles=[...new Set((blob.match(/@([A-Za-z0-9_.]{3,30})/g)||[]).map(h=>h.slice(1)))];
+  const urls=[...new Set(blob.match(/https?:\/\/[^\s]+/g)||[])];
+  emails.forEach(e=>spawn("email","ایمیل پرونده: "+e,0,t=>taskEmail(e,t,false)));
+  phones.forEach(ph=>spawn("phone","شماره پرونده: "+ph,0,t=>taskPhone(ph,t)));
+  handles.forEach(h=>spawn("username","آیدی پرونده: "+h,0,t=>taskUsername(h,t)));
+  urls.forEach(u2=>spawnDomain(u2,null,0));
+  if(!emails.length&&!phones.length&&!handles.length&&!urls.length)
+    spawn("name","نام پرونده: "+c.name,0,t=>taskName(c.name,t));
+  $("status").textContent="موتور با نشونه‌های پرونده «"+c.name+"» تغذیه شد…";
+  render();await runQueue();render();
+  $("status").textContent="تمام شد ✅ نتیجه پرونده پایین آمده.";
+};
+$("caseDelete").onclick=()=>{if(activeCase===null)return;cases.splice(activeCase,1);activeCase=null;saveCases();renderCases();};
+$("passChange").onclick=async()=>{
+  const pw=prompt("رمز جدید را وارد کن (حداقل ۴ حرف):");
+  if(pw&&pw.length>=4){LS.set("osintPassHash",await passHash(pw));alert("رمز عوض شد.");}};
+gateInit();renderCases();
 </script></body></html>
