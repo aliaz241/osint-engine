@@ -65,6 +65,7 @@ img.preview{max-width:100%;max-height:360px;border-radius:18px;display:block;mar
 details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:24px}
 
 @media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;height:auto;padding:14px 16px 6px}.nav{display:flex;overflow-x:auto;gap:6px}.nav button{width:auto;white-space:nowrap;padding:10px 14px}.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}aside .card{display:none}}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}.catbox{border:1px solid var(--line,#333);border-radius:16px;padding:12px}.catbox h3{margin:0 0 8px}.catitem{border-top:1px solid #ffffff14;padding:8px 0}.catitem p{margin:4px 0;color:#c7c7cc;word-break:break-word}
 </style>
 <div class="layout">
 <aside>
@@ -199,7 +200,7 @@ return x.map(v=>[0,8,16,24].map(sh=>((v>>sh)&255).toString(16).padStart(2,"0")).
 
 /* ---------- engine state ---------- */
 let S=null;
-function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:''};}
+function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set()};}
 function node(id,label,kind){if(!S.nodes.has(id))S.nodes.set(id,{id,label,kind:kind||"asset"});}
 function edge(a,b,rel){S.edges.push({a,b,rel});}
 function enode(id,label){if(!S.enodes.has(id))S.enodes.set(id,{id,label});}
@@ -211,7 +212,20 @@ function guard(url){
     S.guard.push("⛔ شبکه خصوصی/داخلی مسدود شد: "+h);return false;}
   return true;
 }
+const CAT_FA={identity:"🪪 هویت",accounts:"👤 حساب‌ها",links:"🔗 لینک‌ها",contact:"✉️ نشونه‌های تماس",location:"📍 نشونه‌های مکان",activity:"📈 فعالیت",images:"🖼️ عکس‌ها",domains:"🌐 دامنه‌ها"};
+function addCat(cat,title,detail,conf,source,url,avatar){
+  if(!S.cats[cat])return;
+  const key=cat+"|"+title+"|"+detail;
+  if(S.catSeen.has(key))return;S.catSeen.add(key);
+  S.cats[cat].push({title,detail,conf,source,url:url||"",avatar:avatar||""});
+}
 async function finding(title,detail,kind,conf,source){
+  const blob=title+" "+detail;
+  if(/دامنه|وب‌سایت/.test(blob))addCat("domains",title,detail,conf,source,/^https?:/.test(source)?source:"");
+  if(/ایمیل|MX|SPF|DMARC|Gravatar/.test(blob))addCat("contact",title,detail,conf,source);
+  if(/مکان|GPS|مختصات|نقشه|شهر|کشور/.test(blob))addCat("location",title,detail,conf,source);
+  if(/دنبال‌کننده|پست:|مخزن|کارما|فعالیت|عضویت|ارسال‌ها/.test(blob))addCat("activity",title,detail,conf,source);
+  if(/عکس|تصویر|آواتار|EXIF|دوربین/.test(blob))addCat("images",title,detail,conf,source);
   const hash=(await sha256(source+"|"+title+"|"+detail)).slice(0,16);
   S.findings.push({title,detail,kind,conf,source,hash});
   try{if(/^https?:/.test(source))S.sources.add(new URL(source).hostname);}catch(e){}
@@ -271,6 +285,23 @@ const SITES=[
 ];
 function titleOf(html){const m=String(html||"").match(/<title[^>]*>([^<]{0,200})<\/title>/i);return m?m[1].trim():"";}
 function ogTitle(html){const m=String(html||"").match(/property=["']og:title["'] content=["']([^"']{0,200})["']/i);return m?m[1].trim():"";}
+function decEnt(x){const t=document.createElement("textarea");t.innerHTML=x||"";return t.value.trim();}
+function metaOf(html,prop){const re=new RegExp('(?:property|name)=["\']'+prop.replace(":","\\:")+'["\']\\s+content=["\']([^"\']{0,600})["\']','i');const m=String(html||"").match(re);return m?decEnt(m[1]):"";}
+function profileMeta(html){
+  const name=metaOf(html,"og:title")||metaOf(html,"twitter:title")||titleOf(html);
+  const bio=metaOf(html,"og:description")||metaOf(html,"twitter:description")||metaOf(html,"description");
+  const avatar=metaOf(html,"og:image")||metaOf(html,"twitter:image");
+  return{name,bio,avatar};
+}
+function clueSpider(text,t,depth){
+  if(!text)return;
+  const emails=[...new Set(text.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)||[])].slice(0,2);
+  emails.forEach(e=>{addCat("contact","ایمیل عمومی",e,85,"about:bio");spawn("email","ایمیل در بیو: "+e,depth,tt=>taskEmail(e,tt,true),t&&t.id);});
+  const urls=[...new Set(text.match(/https?:\/\/[^\s"'<>]+/g)||[])].slice(0,3);
+  urls.forEach(u2=>{addCat("links","لینک در بیو",u2,80,u2,u2);spawnDomain(u2,t,depth);});
+  const handles=[...new Set((text.match(/@([A-Za-z0-9_.]{3,30})/g)||[]).map(h=>h.slice(1)))].slice(0,2);
+  handles.forEach(h=>spawn("username","آیدی در بیو: @"+h,depth,tt=>taskUsername(h,tt,{variantOf:"bio"}),t&&t.id));
+}
 function classify(site,u,r){
   const body=(r.body||"").toLowerCase();
   const title=titleOf(r.body).toLowerCase(),og=ogTitle(r.body);
@@ -281,7 +312,7 @@ function classify(site,u,r){
   if(site[0]==="Telegram"){
     // t.me returns 200 for everyone; a real profile sets og:title to the name
     if(r.status>=200&&r.status<400)
-      return og&&og.toLowerCase()!=="telegram: contact @"+u.toLowerCase()?"confirmed":"absent";
+      return og&&og.toLowerCase()!=="telegram: contact @"+u.toLowerCase()&&!/^telegram\b/i.test(og)?"confirmed":"absent";
     return"unknown";
   }
   if(site[2].some(m=>body.includes(m)))return"absent";
@@ -295,9 +326,9 @@ function classify(site,u,r){
   }
   return"unknown";
 }
-async function taskUsername(u,t){
-  const g1=goalAdd("پیدا کردن حساب‌های عمومی نام کاربری «"+u+"»");
-  const g2=goalAdd("استخراج نشونه‌های پروفایل «"+u+"» و تعقیب آن‌ها");
+async function taskUsername(u,t,opts){opts=opts||{};
+  const g1=opts.variantOf?null:goalAdd("پیدا کردن حساب‌های عمومی نام کاربری «"+u+"»");
+  const g2=opts.variantOf?null:goalAdd("استخراج نشونه‌های پروفایل «"+u+"» و تعقیب آن‌ها");
   const tasksBefore=S.tasks.length;
   node("user:"+u,"👤 "+u);
   let confirmed=0,probable=0,absent=0,unknown=0;
@@ -308,19 +339,19 @@ async function taskUsername(u,t){
   // 1) public APIs (CORS-friendly, authoritative)
   const apis=[
     ["GitHub","https://api.github.com/users/"+encodeURIComponent(u),
-      j=>j.login?{d:"نام: "+(j.name||"—")+" | بیو: "+(j.bio||"—")+" | مخزن عمومی: "+j.public_repos+" | عضویت: "+String(j.created_at||"").slice(0,10)+(j.blog?" | وب‌سایت: "+j.blog:"")+(j.twitter_username?" | X: @"+j.twitter_username:""),blog:j.blog,avatar:j.avatar_url}:null],
+      j=>j.login?{d:"نام: "+(j.name||"—")+" | بیو: "+(j.bio||"—")+" | مخزن عمومی: "+j.public_repos+" | دنبال‌کننده: "+j.followers+" | دنبال‌شونده: "+j.following+" | عضویت: "+String(j.created_at||"").slice(0,10)+" | آخرین فعالیت پروفایل: "+String(j.updated_at||"").slice(0,10)+(j.location?" | مکان عمومی: "+j.location:"")+(j.company?" | شرکت: "+j.company:"")+(j.blog?" | وب‌سایت: "+j.blog:"")+(j.twitter_username?" | X: @"+j.twitter_username:""),blog:j.blog,avatar:j.avatar_url,bio:j.bio,extra:async()=>{const rr=await httpGet("https://api.github.com/users/"+encodeURIComponent(u)+"/repos?sort=updated&per_page=5");try{const repos=JSON.parse(rr.body);if(Array.isArray(repos)&&repos.length)return"آخرین مخزن‌ها: "+repos.map(x=>x.name+(x.language?" ("+x.language+")":"")+" ★"+x.stargazers_count).join("، ");}catch(e){}return"";}}:null],
     ["GitLab","https://gitlab.com/api/v4/users?username="+encodeURIComponent(u),
       j=>Array.isArray(j)&&j[0]?{d:"نام: "+j[0].name+" | "+(j[0].web_url||"")}:null],
     ["DEV","https://dev.to/api/users/by_username?url="+encodeURIComponent(u),
-      j=>j.username?{d:"نام: "+j.name+" | بیو: "+(j.summary||"—")}:null],
+      j=>j.username?{d:"نام: "+j.name+" | بیو: "+(j.summary||"—")+" | عضویت: "+String(j.joined_at||"").slice(0,10)+(j.website_url?" | وب‌سایت: "+j.website_url:""),avatar:j.profile_image,blog:j.website_url,bio:j.summary}:null],
     ["Keybase","https://keybase.io/_/api/1.0/user/lookup.json?username="+encodeURIComponent(u),
-      j=>j.them&&j.them[0]?{d:"نام کامل: "+((j.them[0].profile&&j.them[0].profile.full_name)||"—")}:null],
+      j=>j.them&&j.them[0]?{d:"نام کامل: "+((j.them[0].profile&&j.them[0].profile.full_name)||"—")+" | بیو: "+((j.them[0].profile&&j.them[0].profile.bio)||"—")+" | حساب‌های لینک‌شده اثبات‌شده: "+Object.entries((j.them[0].proofs_summary&&j.them[0].proofs_summary.by_presentation_group)||{}).flatMap(([k,v])=>v.map(x=>k+": "+x.nametag)).join("، "),avatar:j.them[0].pictures&&j.them[0].pictures.primary&&j.them[0].pictures.primary.url,bio:j.them[0].profile&&j.them[0].profile.bio}:null],
     ["Bluesky","https://public.api.bsky.app/xrpc/app.bsky.actor.getProfile?actor="+encodeURIComponent(u)+".bsky.social",
-      j=>j.handle?{d:"نام: "+(j.displayName||"—")+" | بیو: "+(j.description||"—")}:null],
+      j=>j.handle?{d:"نام: "+(j.displayName||"—")+" | بیو: "+(j.description||"—")+" | دنبال‌کننده: "+(j.followersCount??"—")+" | دنبال‌شونده: "+(j.followsCount??"—")+" | پست: "+(j.postsCount??"—"),avatar:j.avatar,bio:j.description}:null],
     ["Mastodon","https://mastodon.social/api/v1/accounts/lookup?acct="+encodeURIComponent(u),
-      j=>j.username?{d:"نام نمایشی: "+(j.display_name||"—")+" | دنبال‌کننده: "+(j.followers_count??"—")}:null],
+      j=>j.username?{d:"نام نمایشی: "+(j.display_name||"—")+" | بیو: "+String(j.note||"").replace(/<[^>]+>/g," ").trim()+" | دنبال‌کننده: "+(j.followers_count??"—")+" | دنبال‌شونده: "+(j.following_count??"—")+" | پست: "+(j.statuses_count??"—"),avatar:j.avatar,bio:String(j.note||"").replace(/<[^>]+>/g," ")}:null],
     ["HackerNews","https://hacker-news.firebaseio.com/v0/user/"+encodeURIComponent(u)+".json",
-      j=>j&&j.id?{d:"کارما: "+(j.karma??"—")+" | ساخته‌شده: "+new Date((j.created||0)*1000).toISOString().slice(0,10)}:null],
+      j=>j&&j.id?{d:"کارما: "+(j.karma??"—")+" | ساخته‌شده: "+new Date((j.created||0)*1000).toISOString().slice(0,10)+" | درباره: "+String(j.about||"—").replace(/<[^>]+>/g," ").slice(0,200)+" | ارسال‌ها: "+((j.submitted||[]).length),bio:j.about}:null],
     ["DockerHub","https://hub.docker.com/v2/users/"+encodeURIComponent(u)+"/",
       j=>j.username||j.id?{d:"شناسه Docker Hub: "+(j.username||j.id)}:null],
     ["WordPress","https://public-api.wordpress.com/rest/v1.1/sites/"+encodeURIComponent(u)+".wordpress.com",
@@ -328,7 +359,13 @@ async function taskUsername(u,t){
     ["SoundCloud","https://soundcloud.com/oembed?format=json&url="+encodeURIComponent("https://soundcloud.com/"+u),
       j=>j&&(j.author_name||j.title)?{d:"نام: "+(j.author_name||j.title)}:null],
     ["Vimeo","https://vimeo.com/api/oembed.json?url="+encodeURIComponent("https://vimeo.com/"+u),
-      j=>j&&(j.author_name||j.title)?{d:"نام: "+(j.author_name||j.title)}:null],
+      j=>j&&(j.author_name||j.title)?{d:"نام: "+(j.author_name||j.title),avatar:j.thumbnail_url}:null],
+    ["npm","https://registry.npmjs.org/-/v1/search?text=maintainer:"+encodeURIComponent(u),
+      j=>j&&j.total>0?{d:"پکیج‌های npm: "+j.objects.slice(0,5).map(o=>o.package.name+" (v"+o.package.version+")").join("، ")}:null],
+    ["Gravatar","https://en.gravatar.com/"+encodeURIComponent(u)+".json",
+      j=>j&&j.entry&&j.entry[0]?{d:"نام نمایشی: "+(j.entry[0].displayName||"—")+" | درباره: "+(j.entry[0].aboutMe||"—")+" | حساب‌های لینک‌شده: "+(j.entry[0].accounts||[]).map(a=>a.shortname+": "+a.username).join("، "),avatar:j.entry[0].thumbnailUrl,bio:j.entry[0].aboutMe}:null],
+    ["Codeberg","https://codeberg.org/api/v1/users/"+encodeURIComponent(u),
+      j=>j&&j.login?{d:"نام: "+(j.full_name||"—")+" | بیو: "+(j.description||"—")+" | دنبال‌کننده: "+j.followers+" | عضویت: "+String(j.created||"").slice(0,10),avatar:j.avatar_url,bio:j.description,blog:j.website}:null],
   ];
   const apiVerdict={};
   await pool(apis,4,async([name,url,fmt])=>{
@@ -338,15 +375,20 @@ async function taskUsername(u,t){
     if(hit){
       apiVerdict[name]="confirmed";mark(name,"confirmed");
       node("site:"+name,name);edge("user:"+u,"site:"+name,"confirmed");
-      S.profiles.push({site:name,cls:"confirmed",detail:hit.d,avatar:hit.avatar||"",url:(SITES.find(x=>x[0]===name)||["",""])[1].replace("{u}",encodeURIComponent(u))});
-      await finding("حساب تأییدشده در "+name+" (API عمومی)",hit.d,"fact",95,url);
+      if(hit.extra){const ex=await hit.extra();if(ex)hit.d+=" | "+ex;}
+      S.profiles.push({site:name+(opts.variantOf?" ("+u+")":""),cls:"confirmed",detail:hit.d,avatar:hit.avatar||"",url:(SITES.find(x=>x[0]===name)||["","https://"+name.toLowerCase()+".com/{u}"])[1].replace("{u}",encodeURIComponent(u))});
+      addCat("accounts",name+" — @"+u,hit.d,95,url,(SITES.find(x=>x[0]===name)||["",""])[1].replace("{u}",encodeURIComponent(u)),hit.avatar);
+      if(hit.bio)addCat("identity","بیو در "+name,hit.bio,90,url);
+      if(hit.avatar)addCat("images","آواتار "+name,"عکس پروفایل عمومی",90,url,hit.avatar,hit.avatar);
+      await finding("حساب تأییدشده در "+name+" با نام «"+u+"»",hit.d,"fact",95,url);
       if(hit.blog)spawnDomain(hit.blog.startsWith("http")?hit.blog:"https://"+hit.blog,t,1);
+      clueSpider((hit.bio||"")+" "+(hit.d||""),t,1);
     }else if(r.status===404||r.status===400){
       apiVerdict[name]="absent";mark(name,"absent");
     }
   });
   // 2) profile pages for the rest (via proxy in browser, native on Android)
-  const rest=SITES.filter(site=>!apiVerdict[site[0]]);
+  const rest=SITES.filter(site=>!apiVerdict[site[0]]&&(!opts.variantOf||["Telegram","Instagram","X","YouTube","Reddit","TikTok"].includes(site[0])));
   const results=await pool(rest,8,async site=>{
     const url=site[1].replace("{u}",encodeURIComponent(u));
     if(!guard(url))return null;
@@ -356,17 +398,32 @@ async function taskUsername(u,t){
   for(const x of results.filter(Boolean)){
     mark(x.site[0],x.cls);
     if(x.cls==="confirmed"||x.cls==="probable"){
-      const title=ogTitle(x.r.body)||titleOf(x.r.body);
+      const pm=profileMeta(x.r.body||"");
+      const detail=[pm.name?("نام نمایشی: "+pm.name):"",pm.bio?("بیو: "+pm.bio):""].filter(Boolean).join(" | ")||"پروفایل عمومی پیدا شد؛ جزئیات بیشتری عمومی نیست.";
       node("site:"+x.site[0],x.site[0]);edge("user:"+u,"site:"+x.site[0],x.cls);
-      S.profiles.push({site:x.site[0],cls:x.cls,detail:title||"",avatar:"",url:x.url});
-      await finding((x.cls==="confirmed"?"حساب تأییدشده در ":"حساب محتمل در ")+x.site[0],
-        (title?("عنوان پروفایل: "+title+" — "):"")+"وضعیت HTTP "+x.r.status+
-        (x.cls==="probable"?"؛ برای اطمینان دستی بازش کن":""),
+      S.profiles.push({site:x.site[0]+(opts.variantOf?" ("+u+")":""),cls:x.cls,detail,avatar:pm.avatar||"",url:x.url});
+      addCat("accounts",x.site[0]+" — @"+u,detail,x.cls==="confirmed"?90:55,x.url,x.url,pm.avatar);
+      if(pm.name)addCat("identity","نام نمایشی در "+x.site[0],pm.name,85,x.url);
+      if(pm.bio)addCat("identity","بیو در "+x.site[0],pm.bio,85,x.url);
+      if(pm.avatar)addCat("images","آواتار "+x.site[0],"عکس پروفایل عمومی",85,x.url,pm.avatar,pm.avatar);
+      await finding((x.cls==="confirmed"?"حساب تأییدشده در ":"حساب محتمل در ")+x.site[0]+" با نام «"+u+"»",
+        detail+(x.cls==="probable"?"؛ برای اطمینان دستی بازش کن":""),
         x.cls==="confirmed"?"fact":"inference",x.cls==="confirmed"?90:55,x.url);
       spiderFromHtml(x.r.body||"",x.url,t,1);
+      clueSpider(pm.bio,t,1);
     }
   }
   const checked=confirmed+probable+absent+unknown;
+  if(opts.variantOf){
+    if(confirmed+probable>0)await finding("گونه‌ی نام کاربری «"+u+"» نتیجه داد",
+      confirmed+" حساب تأییدشده و "+probable+" محتمل با این گونه پیدا شد؛ ممکن است مال همان شخص باشد، قطعی نیست.","inference",70,"about:variant");
+    return;
+  }
+  // spider: username variants (Ali_az241 -> aliaz241 etc.)
+  const variants=[...new Set([u.replace(/[_.\-]/g,""),u.replace(/_/g,"."),u.replace(/\./g,"_")])]
+    .filter(v=>v&&v!==u).slice(0,3);
+  variants.forEach(v=>spawn("username","گونه نام کاربری: "+v,1,tt=>taskUsername(v,tt,{variantOf:u}),t&&t.id));
+  S.unknownSites=results.filter(x=>x&&x.cls==="unknown").map(x=>x.site[0]);
   S.counts={checked,confirmed,probable,absent,unknown};
   S.verdict="از "+checked+" سایت، "+confirmed+" حساب قطعاً پیدا شد"+(probable?"، "+probable+" حساب محتمل است (باید دستی بازشان کنی)":"")+". "+absent+" سایت این نام را ندارند و "+unknown+" سایت جواب قطعی ندادند (دیوار ورود یا ضدربات) — نامشخص یعنی «نمی‌دانیم»، نه اینکه حساب نیست. یادت باشد هم‌نام بودن ثابت نمی‌کند همه مال یک نفرند.";
   await finding("جمع‌بندی نام کاربری «"+u+"»",
@@ -374,8 +431,8 @@ async function taskUsername(u,t){
     unknown+" نامشخص (دیوار ورود/ضدربات؛ نبودن را ثابت نمی‌کند). "+
     "یکسان بودن نام کاربری ثابت نمی‌کند همه حساب‌ها مال یک نفرند.",
     "inference",75,"about:summary");
-  if(confirmed+probable>0)goalProve(g1);
-  if(S.tasks.length>tasksBefore)goalProve(g2);
+  if(g1!==null&&confirmed+probable>0)goalProve(g1);
+  if(g2!==null&&S.tasks.length>tasksBefore)goalProve(g2);
 }
 function spiderFromHtml(html,baseUrl,t,depth){
   const emails=[...new Set((html.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)||[]))]
@@ -794,7 +851,13 @@ function renderSummary(){
     '<span class="chip y">؟ محتمل: '+c.probable+"</span>"+
     '<span class="chip r">✘ نیست: '+c.absent+"</span>"+
     '<span class="chip n">… نامشخص: '+c.unknown+"</span></div>"+
-    '<p class="sub">«محتمل» یعنی صفحه هست ولی سایت اجازه‌ی تأیید قطعی نمی‌دهد؛ روی «باز کردن پروفایل» بزن و خودت ببین. «نامشخص» یعنی سایت جواب نداد.</p>';}
+    '<p class="sub">«محتمل» یعنی صفحه هست ولی سایت اجازه‌ی تأیید قطعی نمی‌دهد؛ روی «باز کردن پروفایل» بزن و خودت ببین. «نامشخص» یعنی سایت جواب نداد'+(S.unknownSites&&S.unknownSites.length?(" ("+S.unknownSites.join("، ")+") — این‌ها دیوار ورود/ضدربات دارند و از بیرون قابل چک نیستند؛ نبودن حساب را ثابت نمی‌کند"):"")+'.</p>';}
+  const catHtml=Object.entries(S.cats).filter(([,v])=>v.length).map(([k,v])=>
+    '<div class="catbox"><h3>'+CAT_FA[k]+" ("+v.length+')</h3>'+
+    v.map(it=>'<div class="catitem">'+(it.avatar?'<img class="av" src="'+esc(it.avatar)+'" onerror="this.style.display=\'none\'"> ':"")+
+      "<b>"+esc(it.title)+"</b> <span class=\"tag fact\">"+it.conf+"٪</span><p>"+esc(it.detail)+"</p>"+
+      (it.url?'<a target="_blank" href="'+esc(it.url)+'">منبع / باز کردن ↗</a>':"")+"</div>").join("")+"</div>").join("");
+  if(catHtml)h+='<div class="cats">'+catHtml+"</div>";
   $("summary").innerHTML=h;
   // map
   const places=S.places.filter(p=>isFinite(p.lat)&&isFinite(p.lon));
@@ -900,7 +963,8 @@ function reportHtml(){
   'h1{font-size:24px}.sub{color:#a1a1a6}</style>'+
   "<h1>گزارش موتور اوسینت</h1><p class='sub'>هدف: "+esc(S.goal)+"<br>زمان: "+esc(S.started.toLocaleString("fa-IR"))+
   "<br>تسک: "+S.tasks.length+" | یافته: "+S.findings.length+" | منبع مستقل: "+S.sources.size+"</p>"+
-  "<h2>خلاصه</h2><p>"+esc(S.verdict||"")+"</p>"+(S.places&&S.places.length?"<p>نقشه: <a href=\"https://www.openstreetmap.org/?mlat="+S.places[0].lat+"&mlon="+S.places[0].lon+"\">"+esc(S.places[0].name)+"</a></p>":"")+"<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
+  "<h2>خلاصه</h2><p>"+esc(S.verdict||"")+"</p>"+
+  (S.profiles&&S.profiles.length?"<h2>حساب‌های پیدا‌شده (با داده واقعی پروفایل)</h2>"+S.profiles.map(pr=>'<div style="border:1px solid #333;border-radius:14px;padding:12px;margin:10px 0">'+(pr.avatar?'<img src="'+esc(pr.avatar)+'" style="width:56px;height:56px;border-radius:50%;vertical-align:middle"> ':"")+"<b>"+esc(pr.site)+"</b> "+(pr.cls==="confirmed"?"✔ قطعاً هست":"؟ محتمل")+"<p>"+esc(pr.detail||"")+'</p><a href="'+esc(pr.url)+'">باز کردن پروفایل</a></div>').join(""):"")+(S.places&&S.places.length?"<p>نقشه: <a href=\"https://www.openstreetmap.org/?mlat="+S.places[0].lat+"&mlon="+S.places[0].lon+"\">"+esc(S.places[0].name)+"</a></p>":"")+"<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
   "<h2>تسک‌ها (برنامه‌ریز و عنکبوت نشونه‌ها)</h2><ul>"+tasks+"</ul>"+
   "<h2>یافته‌ها و دفتر شواهد</h2><table><tr><th>یافته</th><th>جزئیات</th><th>نوع</th><th>اطمینان</th><th>منبع</th><th>هش</th></tr>"+rows+"</table>"+
   "<p class='sub'>فقط اطلاعات عمومی بررسی شده است. یکسان بودن نام کاربری ثابت نمی‌کند حساب‌ها مال یک نفرند؛ موارد «محتمل» نیازمند باز کردن دستی‌اند.</p></html>";
