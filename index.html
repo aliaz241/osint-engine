@@ -97,7 +97,7 @@ details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;p
 <div class="row"><input id="caseName" placeholder="نام پرونده / شخص"><button class="ghost" id="caseCreate">+ ساخت پرونده</button></div>
 <div id="caseList" class="sub">پرونده‌ای نیست.</div>
 <div id="caseDetail" class="hidden">
-<h3 id="caseTitle"></h3><div id="caseItems"></div><div id="caseFaces"></div>
+<h3 id="caseTitle"></h3><div id="caseItems"></div><div class="row"><button class="ghost" id="caseGalleryBtn">🖼️ دیدن بقیه عکس‌های شخص</button></div><div id="caseGallery"></div><div id="caseFaces"></div>
 <input id="evTitle" placeholder="عنوان داده دستی (مثلاً عکس پروفایل، شماره، لینک)">
 <input id="evDetail" placeholder="جزئیات / آیدی / ایمیل / شماره / لینک / یادداشت">
 <label class="sub">عکس یا فایل تصویری: <input type="file" id="evFile" accept="image/*"></label>
@@ -140,6 +140,11 @@ details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;p
 <div class="card hidden" id="summaryCard"><h2>✅ خلاصه نتیجه — چی پیدا شد، چی نشد؟</h2><div id="summary"></div></div>
 <div class="card hidden" id="mapCard"><h2>🗺️ نقشه</h2><div class="mapbox" id="mapBox"></div><div id="pins"></div></div>
 <div class="card hidden" id="faceCard"><h2>🧑 اسکن چهره (محلی)</h2><div id="faces"></div><p class="sub">تشخیص چهره روی همین دستگاه انجام می‌شود؛ عکس و داده چهره به هیچ سرور یا دیتابیس بیرونی ارسال نمی‌شود و شخص ناشناس از بیرون شناسایی نمی‌شود. برچسب شخص را در پرونده خودت تعیین می‌کنی تا چهره‌ها از هم جدا شوند.</p></div>
+<div class="card hidden" id="galleryCard"><h2>🖼️ عکس‌های شخص</h2><div id="gallery"></div></div>
+<div id="photoModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px">
+<img id="photoModalImg" style="max-width:96vw;max-height:78vh;border-radius:18px">
+<div id="photoModalCap" class="sub" style="margin:10px"></div>
+<div class="row"><button class="ghost" id="photoPrev">◀ قبلی</button><button class="ghost" id="photoNext">بعدی ▶</button><button class="ghost" id="photoClose">✕ بستن</button></div></div>
 <div class="card hidden" id="cardsCard"><h2 id="cardsTitle">نتیجه‌ها</h2><div id="cards"></div></div>
 <details class="raw"><summary>🔧 جزئیات فنی و داده خام (گراف، تسک‌ها، دفتر شواهد)</summary>
 <div class="grid">
@@ -1027,7 +1032,7 @@ function renderSummary(){
       '<a target="_blank" href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">باز کردن در نقشه بزرگ ↗</a>'+
       (x.web?' · <a target="_blank" href="'+esc(x.web)+'">وب‌سایت رسمی ↗</a>':"")+"</div>").join("");
   }
-  const fc=$("faceCard");if(fc){fc.classList.toggle("hidden",!(S.faces&&S.faces.length));if(S.faces&&S.faces.length)$("faces").innerHTML=faceCardsHtml(S.faces,false);}
+  renderGallery();const fc=$("faceCard");if(fc){fc.classList.toggle("hidden",!(S.faces&&S.faces.length));if(S.faces&&S.faces.length)$("faces").innerHTML=faceCardsHtml(S.faces,false);}
   // cards
   let ch="",title="نتیجه‌ها";
   if(S.profiles.length){title="👤 حساب‌های پیدا‌شده";
@@ -1321,6 +1326,48 @@ function faceCardsHtml(faces,editable){
     (f.source&&/^https?:/.test(f.source)?'<a class="open" target="_blank" href="'+esc(f.source)+'">عکس منبع ↗</a>':"")+"</div>").join("")+"</div>";
 }
 
+
+/* ---------- person photo gallery ---------- */
+let galleryPhotos=[],galleryIdx=0;
+function collectPhotos(){
+  const out=[],seen=new Set();
+  const add=(src,label,source)=>{if(src&&!seen.has(src)){seen.add(src);out.push({src,label:label||"عکس",source:source||src});}};
+  if(S){(S.profiles||[]).forEach(pr=>add(pr.avatar,"عکس پروفایل "+pr.site,pr.url));
+    ((S.cats&&S.cats.images)||[]).forEach(it=>add(it.avatar||it.url,it.title,it.url));
+    (S.faces||[]).forEach(f=>{add(f.crop,"برش چهره — "+(f.site||""),f.source);add(f.source,"عکس منبع چهره — "+(f.site||""),f.source);});
+    if(S.imageInfo&&S.imageInfo.preview)add(S.imageInfo.preview,"عکس آپلودی","");}
+  const c=(typeof cases!=="undefined")?cases[activeCase]:null;
+  if(c){(c.items||[]).forEach(it=>add(it.img,it.title,""));
+    (c.faces||[]).forEach(f=>{add(f.crop,"برش چهره پرونده — "+(f.person||f.site||""),f.source);add(f.source,"عکس منبع — "+(f.site||""),f.source);});}
+  return out;
+}
+function galleryHtml(photos){
+  if(!photos.length)return '<p class="sub">هنوز عکسی پیدا نشده؛ اول با آیدی/اسم جست‌وجو کن یا عکس به پرونده اضافه کن.</p>';
+  return '<p class="sub">'+photos.length+' عکس عمومی/پرونده‌ای جمع شده. روی هر عکس بزن تا بزرگ دیده شود.</p><div class="pcards">'+
+    photos.map((ph,i)=>'<div class="pcard"><img class="preview" style="max-height:190px;cursor:pointer" data-photo="'+i+'" src="'+esc(ph.src)+'" onerror="this.parentElement.style.display=\'none\'">'+
+    '<span class="nm">'+esc(ph.label)+'</span><p><button class="ghost" data-photo="'+i+'">👁 دیدن عکس</button> '+
+    (ph.source&&/^https?:/.test(ph.source)?'<a class="open" target="_blank" href="'+esc(ph.source)+'">منبع ↗</a>':"")+"</p></div>").join("")+"</div>";
+}
+function bindGallery(root){
+  (root||document).querySelectorAll("[data-photo]").forEach(el=>el.onclick=()=>openPhoto(+el.dataset.photo));
+}
+function openPhoto(i){
+  if(!galleryPhotos.length)galleryPhotos=collectPhotos();
+  galleryIdx=(i+galleryPhotos.length)%galleryPhotos.length;
+  const ph=galleryPhotos[galleryIdx];
+  $("photoModalImg").src=ph.src;
+  $("photoModalCap").textContent=(galleryIdx+1)+" / "+galleryPhotos.length+" — "+ph.label;
+  $("photoModal").classList.remove("hidden");$("photoModal").style.display="flex";
+}
+function closePhoto(){$("photoModal").classList.add("hidden");$("photoModal").style.display="none";}
+function renderGallery(){
+  galleryPhotos=collectPhotos();
+  const card=$("galleryCard");if(!card)return;
+  card.classList.toggle("hidden",!galleryPhotos.length);
+  if(galleryPhotos.length){$("gallery").innerHTML='<button class="go" id="seePhotosBtn">🖼️ دیدن بقیه عکس‌های شخص ('+galleryPhotos.length+')</button><div id="galleryGrid" class="hidden"></div>';
+    $("seePhotosBtn").onclick=()=>{const g=$("galleryGrid");g.classList.toggle("hidden");if(!g.innerHTML){g.innerHTML=galleryHtml(galleryPhotos);bindGallery(g);}};}
+}
+
 /* ---------- password gate + cases (local only) ---------- */
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}},
 set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
@@ -1389,5 +1436,11 @@ $("caseDelete").onclick=()=>{if(activeCase===null)return;cases.splice(activeCase
 $("passChange").onclick=async()=>{
   const pw=prompt("رمز جدید را وارد کن (حداقل ۴ حرف):");
   if(pw&&pw.length>=4){LS.set("osintPassHash",await passHash(pw));alert("رمز عوض شد.");}};
+
+$("caseGalleryBtn").onclick=()=>{galleryPhotos=collectPhotos();const g=$("caseGallery");g.innerHTML=galleryHtml(galleryPhotos);bindGallery(g);g.scrollIntoView({behavior:"smooth"});};
+$("photoClose").onclick=closePhoto;
+$("photoPrev").onclick=()=>openPhoto(galleryIdx-1);
+$("photoNext").onclick=()=>openPhoto(galleryIdx+1);
+$("photoModal").addEventListener("click",e=>{if(e.target.id==="photoModal")closePhoto();});
 gateInit();renderCases();
 </script></body></html>
