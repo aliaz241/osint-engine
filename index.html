@@ -25,8 +25,15 @@ h1{font-size:24px;margin:0;font-weight:800}.pagetitle small{display:block;color:
 .dash{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;margin-top:14px;align-items:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0;box-shadow:var(--shadow)}
 .card h2{margin:0 0 12px;font-size:14.5px;font-weight:750}.card h3{margin:14px 0 8px;font-size:12.5px;color:var(--m)}
-#formCard{grid-column:span 7;order:2}.stats{order:1}#caseCard{order:3}#caseCard{grid-column:span 5}
-#agentCard{grid-column:span 7}#summaryCard{grid-column:span 5}
+#formCard{grid-column:span 7;order:3}.stats{order:1}#caseCard{order:4}#caseCard{grid-column:span 5}
+#agentCard{grid-column:1/-1;order:2;border:2px solid var(--green);box-shadow:0 0 0 4px rgba(48,209,88,.12)}
+#summaryCard{grid-column:span 5;order:5}#mapCard{order:6}#faceCard{order:7}#galleryCard{order:8}#cardsCard{order:9}details.raw{order:10}
+.agentgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.agentgrid h3{margin-top:0}
+.livedot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--green);margin-inline-end:7px;animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(48,209,88,.5)}100%{box-shadow:0 0 0 10px rgba(48,209,88,0)}}
+#agentPill{border:1px solid var(--green);color:var(--green);border-radius:99px;padding:6px 13px;font-weight:800;font-size:12.5px;white-space:nowrap}
+@media(max-width:1000px){.agentgrid{grid-template-columns:1fr}}
 #mapCard{grid-column:span 7}#faceCard{grid-column:span 5}
 #galleryCard,#cardsCard,details.raw{grid-column:1/-1}
 .stats{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
@@ -65,6 +72,22 @@ a{color:var(--blue);text-decoration:none}
 .pcard .nm{font-weight:800}.pcard p{margin:8px 0;color:var(--m);font-size:12.5px;line-height:1.9}
 .pcard a.open{display:inline-block;margin-top:6px;background:var(--panel);border:1px solid var(--line);padding:6px 13px;border-radius:99px;font-weight:750;font-size:12.5px}
 .mapbox iframe{width:100%;height:340px;border:0;border-radius:12px}
+.layerbtns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.layerbtns button{background:var(--panel2);color:var(--t);border:1px solid var(--line);border-radius:99px;padding:7px 16px;font:inherit;font-weight:750;cursor:pointer}
+.layerbtns button.on{background:var(--accent);color:var(--bg)}
+.tilemap{position:relative;height:360px;border-radius:12px;overflow:hidden;background:#1a1d21;direction:ltr;cursor:grab;touch-action:none}
+.tilemap:active{cursor:grabbing}
+.tilemap img.tile{position:absolute;width:256px;height:256px;pointer-events:none;user-select:none}
+.tilemap .pinmark{position:absolute;transform:translate(-50%,-100%);font-size:30px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.7));pointer-events:none;z-index:5}
+.tilemap .attrib{position:absolute;bottom:4px;left:6px;z-index:6;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:2px 7px;border-radius:6px}
+.mapviews{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+.mapviews figure{margin:0}.mapviews figcaption{font-weight:800;padding:6px 2px}
+.mapviews .tilemap{height:210px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.compare img{width:100%;height:210px;object-fit:cover;border-radius:12px}
+.elem{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:6px 0;background:var(--panel2)}
+.elem input{width:auto;margin:0}
+@media(max-width:760px){.mapviews{grid-template-columns:1fr}.compare{grid-template-columns:1fr}.tilemap{height:300px}}
 .pin{padding:8px 10px;border:1px solid var(--line);border-radius:9px;margin:6px 0;font-size:12.5px}
 img.preview{max-width:100%;max-height:360px;border-radius:12px;display:block;margin:0 auto}
 .kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:10px}
@@ -115,7 +138,7 @@ details.raw>summary{cursor:pointer;font-weight:750;padding:14px 16px;background:
 <main>
 <div class="topbar"><button class="iconbtn" id="menuBtn" aria-label="منو">☰</button>
 <div class="topsearch"><span>⌕</span><input id="topSearch" placeholder="جست‌وجو: آیدی، ایمیل، مکان، لینک عکس…"></div>
-<span style="flex:1"></span><button class="iconbtn" id="themeBtn" aria-label="تم">◐</button><div class="avatar">ع</div></div>
+<span id="agentPill">⚡ ایجنت آماده است</span><span style="flex:1"></span><button class="iconbtn" id="themeBtn" aria-label="تم">◐</button><div class="avatar">ع</div></div>
 <div class="top" id="top"><div><h1 class="pagetitle">نمای کلی<small>وضعیت تحقیق · به‌روزرسانی زنده</small></h1><div class="sub" id="status">هدف را بده؛ برنامه‌ریز تسک‌های ریز می‌سازد و هر نشونه کوچک تسک تازه می‌زاید.</div></div>
 <button class="ghost" id="reportBtn">⬇ گزارش کامل</button></div>
 
@@ -165,13 +188,25 @@ details.raw>summary{cursor:pointer;font-weight:750;padding:14px 16px;background:
 <div class="stat"><small>◍ پرونده‌ها</small><b id="stCases">0</b><span>روی همین دستگاه</span></div>
 </div></div>
 
-<div class="card hidden" id="agentCard"><h2>⚡ جریان فعالیت ایجنت</h2>
-<p class="sub">ایجنت هدف را به تسک‌های ریز می‌شکند، هر نشونه‌ی تازه تسک جدید می‌سازد و یافته‌ها همان لحظه اینجا می‌آیند.</p>
-<h3>صف تسک‌ها</h3><div id="agentQueue" class="log">—</div>
-<h3>جریان یافته‌ها</h3><div id="agentStream" class="log">—</div>
-<h3>دلیل ایجنت (ساده)</h3><div id="agentLog" class="log">—</div></div>
+<div class="card" id="agentCard"><h2><span class="livedot"></span>⚡ ایجنت برنامه‌ریز — زنده</h2>
+<p class="sub" id="agentState">ایجنت آماده است. هدف را بده؛ خودش تسک‌های ریز می‌سازد، هر نشونه‌ی تازه تسک جدید می‌زاید و هر یافته همان لحظه اینجا می‌آید.</p>
+<div class="bar"><i id="agentProg"></i></div>
+<div class="agentgrid">
+<div><h3>◎ صف تسک‌ها (زنده)</h3><div id="agentQueue" class="log">هنوز تسکی نیست — منتظر هدفم.</div></div>
+<div><h3>✦ جریان یافته‌ها (همان لحظه)</h3><div id="agentStream" class="log">هنوز یافته‌ای نیست.</div></div>
+<div><h3>🧠 دلیل ایجنت (ساده)</h3><div id="agentLog" class="log">آماده‌ام؛ بگو چی رو پیدا کنم.</div></div>
+</div></div>
 <div class="card hidden" id="summaryCard"><h2>✦ یافته‌ها — چی پیدا شد، چی نشد؟</h2><div id="summary"></div></div>
-<div class="card hidden" id="mapCard"><h2>🗺️ نقشه</h2><div class="mapbox" id="mapBox"></div><div id="pins"></div></div>
+<div class="card hidden" id="mapCard"><h2>🗺️ مکان روی نقشه، هوایی و ماهواره</h2>
+<div class="layerbtns" id="layerBtns">
+<button data-layer="map">🗺️ نقشه</button><button data-layer="aerial">🛩️ هوایی</button><button data-layer="satellite" class="on">🛰️ ماهواره</button>
+<button data-zoom="1">＋ بزرگ‌نمایی</button><button data-zoom="-1">－ کوچک‌نمایی</button></div>
+<div class="mapbox" id="mapBox"></div><div id="mapViews"></div><div id="pins"></div>
+<h3>🧩 المان‌های شاخص و تطبیق با ماهواره</h3>
+<p class="sub">مثل روش تحلیل‌گران: المان خاص عکس (دکل، ساختمان شاخص، استخر، خیابان و جدول، سقف، کوه و افق، تابلو) را اینجا بنویس، روی نمای ماهواره دنبال همان شکل بگرد و وقتی پیداش کردی تیک بزن. سه تطابق مستقل با هندسه درست = مکان تأییدشده.</p>
+<div class="examples" id="elemPresets"></div>
+<div class="row"><input id="elemInput" placeholder="المان شاخص عکس، مثلاً دکل بلند کنار ساختمان هشت‌ضلعی"><button class="ghost" id="elemAdd">+ افزودن المان</button></div>
+<div id="elemList"></div><div id="elemVerdict" class="sub"></div></div>
 <div class="card hidden" id="faceCard"><h2>🧑 اسکن چهره (محلی)</h2><div id="faces"></div><p class="sub">تشخیص چهره روی همین دستگاه انجام می‌شود؛ عکس و داده چهره به هیچ سرور یا دیتابیس بیرونی ارسال نمی‌شود و شخص ناشناس از بیرون شناسایی نمی‌شود. برچسب شخص را در پرونده خودت تعیین می‌کنی تا چهره‌ها از هم جدا شوند.</p></div>
 <div class="card hidden" id="galleryCard"><h2>🖼️ عکس‌های شخص</h2><div id="gallery"></div></div>
 <div id="photoModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px">
@@ -260,7 +295,7 @@ return x.map(v=>[0,8,16,24].map(sh=>((v>>sh)&255).toString(16).padStart(2,"0")).
 
 /* ---------- engine state ---------- */
 let S=null;
-function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],faces:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set(),agentLog:[]};}
+function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],faces:[],places:[],elements:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set(),agentLog:[]};}
 function node(id,label,kind){if(!S.nodes.has(id))S.nodes.set(id,{id,label,kind:kind||"asset"});}
 function edge(a,b,rel){S.edges.push({a,b,rel});}
 function enode(id,label){if(!S.enodes.has(id))S.enodes.set(id,{id,label});}
@@ -291,8 +326,18 @@ async function finding(title,detail,kind,conf,source){
   try{if(/^https?:/.test(source))S.sources.add(new URL(source).hostname);}catch(e){}
   render();
 }
-function agentSay(msg){if(S){S.agentLog.push(msg);if(S.agentLog.length>80)S.agentLog.shift();}renderAgent();}
-function renderAgent(){const c=$("agentCard");if(!c||!S)return;c.classList.toggle("hidden",!S.tasks.length);
+function agentSay(msg){if(S){S.agentLog.push(new Date().toLocaleTimeString("fa-IR")+" — "+msg);if(S.agentLog.length>80)S.agentLog.shift();}renderAgent();}
+function renderAgent(){const c=$("agentCard");if(!c)return;c.classList.remove("hidden");
+ if(!S){const pill=$("agentPill");if(pill)pill.textContent="⚡ ایجنت آماده است";return;}
+ const running=S.tasks.filter(t=>t.status==="در حال اجرا").length;
+ const queued=S.tasks.filter(t=>t.status==="در صف").length;
+ const pill=$("agentPill");
+ if(pill)pill.textContent=running?("⚡ ایجنت در حال کار: "+running+" تسک، "+S.findings.length+" یافته")
+   :queued?("⚡ ایجنت: "+queued+" تسک در صف"):("⚡ ایجنت: "+S.done+"/"+S.tasks.length+" تسک تمام، "+S.findings.length+" یافته");
+ const ast=$("agentState");
+ if(ast)ast.textContent=running?("دارم کار می‌کنم: "+running+" تسک در حال اجرا، "+queued+" در صف، تا اینجا "+S.findings.length+" یافته پیدا کرده‌ام.")
+   :"ایجنت هدف را به تسک‌های ریز می‌شکند، هر نشونه‌ی تازه تسک جدید می‌سازد و یافته‌ها همان لحظه اینجا می‌آیند.";
+ const ap=$("agentProg");if(ap)ap.style.width=(S.tasks.length?Math.round(100*S.done/S.tasks.length):0)+"%";
  const q=$("agentQueue"),st=$("agentStream"),lg=$("agentLog");if(!q)return;
  q.innerHTML=S.tasks.slice(-30).map(t=>(t.status==="تمام"?"✅":t.status==="در حال اجرا"?"⏳":"🕐")+" "+esc(t.label)+" <span class='sub'>("+esc(t.status)+")</span>").join("<br>")||"—";
  st.innerHTML=S.findings.slice(-20).reverse().map(f=>"• <b>"+esc(f.title)+"</b> <span class='sub'>"+f.conf+"٪</span>").join("<br>")||"هنوز یافته‌ای نیست…";
@@ -515,6 +560,13 @@ async function taskUsername(u,t,opts){opts=opts||{};
     else if(profs.length>=2)await finding("تطابق هویتی بین حساب‌ها",
       "نام نمایشی مشترکی بین حساب‌های تأییدشده پیدا نشد؛ ممکن است بعضی هم‌نام‌ها مال شخص دیگری باشند. بیو و عکس هر کارت را مقایسه کن.","unknown",60,"about:crossmatch");
   }catch(e){}
+  if(confirmed+probable===0){
+    for(const [n,u2] of [["Google","https://www.google.com/search?q="+encodeURIComponent("\""+u+"\"")],
+      ["Bing","https://www.bing.com/search?q="+encodeURIComponent("\""+u+"\"")],
+      ["DuckDuckGo","https://duckduckgo.com/?q="+encodeURIComponent("\""+u+"\"")]])
+      addCat("links","جست‌وجوی وب "+n+" برای «"+u+"»","حساب عمومی تأییدشده‌ای در سایت‌های چک‌شده پیدا نشد؛ این جست‌وجو ردپای وب را نشان می‌دهد.",50,u2,u2);
+    await finding("حساب عمومی تأییدشده پیدا نشد","در "+checked+" سایت حساب قطعی/محتمل پیدا نشد؛ لینک‌های جست‌وجوی وب در دسته لینک‌ها آمده تا ردپای دیگر را ببینی. گونه‌های نام هم جداگانه بررسی شدند.","unknown",60,"about:summary");
+  }
   if(g1!==null&&confirmed+probable>0)goalProve(g1);
   if(g2!==null&&S.tasks.length>tasksBefore)goalProve(g2);
 }
@@ -621,7 +673,8 @@ async function taskPlace(q,t){
   node("place:"+q,"📍 "+q);
   const {url,list}=await nominatim(q);
   if(!list.length){S.verdict="این مکان روی نقشه‌ی OpenStreetMap پیدا نشد. اسم را کامل‌تر بنویس (مثلاً شهر را هم اضافه کن) یا املای دیگری امتحان کن.";
-    await finding("مکان پیدا نشد","OpenStreetMap نتیجه‌ای برای «"+q+"» نداد","unknown",50,url);return;}
+    addCat("links","جست‌وجوی وب مکان «"+q+"»","روی نقشه پیدا نشد؛ جست‌وجوی وب را ببین.",50,"https://www.google.com/search?q="+encodeURIComponent(q),"https://www.google.com/search?q="+encodeURIComponent(q));
+    await finding("مکان پیدا نشد","OpenStreetMap نتیجه‌ای برای «"+q+"» نداد؛ شهر/کشور را به اسم اضافه کن یا املای انگلیسی را امتحان کن. لینک جست‌وجوی وب در دسته لینک‌ها آمد.","unknown",50,url);return;}
   const seenPlace=new Set();
   for(const p of list){
     const pk=String(p.display_name).slice(0,40)+"|"+Number(p.lat).toFixed(3)+"|"+Number(p.lon).toFixed(3);
@@ -811,7 +864,7 @@ async function analyzeImageClues(text,t){
   }
   await finding("نشونه‌های استخراج‌شده از عکس",
     clues.map(c=>"• "+c.kind+": «"+c.value+"»").join("\n"),"inference",70,"about:clues");
-  clues.forEach(c=>addCat("location","نشونه عکس: "+c.kind,c.value,70,"about:clues"));
+  clues.forEach(c=>{addCat("location","نشونه عکس: "+c.kind,c.value,70,"about:clues");addElement(c.kind+": "+c.value,"متن عکس (OCR)");});
   const tld=(text.match(/\.([a-z]{2})\b/gi)||[]).join(" ");
   const phoneCc=(text.match(/\+(\d{1,3})[\s\-()]/g)||[]).join(" ");
   await finding("موجودی نشونه‌های عکس (Clue Inventory)",
@@ -871,11 +924,15 @@ async function analyzeImageClues(text,t){
     S.places.push({name:String(top.p.display_name),lat:+top.p.lat,lon:+top.p.lon,type:"از نشونه عکس",web:""});
     S.verdict="از نشونه‌های متن عکس ("+top.clues.join("، ")+") این مکان محتمل‌ترین گزینه است و پینش روی نقشه آمده؛ قطعی نیست، چون بر پایه‌ی متن تابلوست نه GPS.";
   }else{
-    S.verdict="چند گزینه‌ی مکانی برای نشونه‌های عکس پیدا شد ولی شواهد برای انتخاب یکی کافی نیست؛ کشور را حدس نمی‌زنم. گزینه‌ها با امتیازشان پایین آمده‌اند؛ جست‌وجوی معکوس عکس می‌تواند قطعی‌ترش کند.";
+    // still show best candidate on map/aerial/satellite, clearly unverified,
+    // so the user can match distinctive elements against satellite imagery
+    S.places.push({name:String(top.p.display_name),lat:+top.p.lat,lon:+top.p.lon,type:"گزینه تأییدنشده — با المان شاخص چک کن",web:""});
+    ranked.slice(1,4).forEach(r=>S.places.push({name:String(r.p.display_name),lat:+r.p.lat,lon:+r.p.lon,type:"گزینه تأییدنشده",web:""}));
+    S.verdict="بهترین گزینه مکانی روی نقشه، هوایی و ماهواره پایین آمده ولی هنوز تأییدنشده است؛ المان‌های شاخص عکس را در نمای ماهواره پیدا و تیک بزن. سه تطابق مستقل یعنی مکان تأیید شده. کشور را بدون شواهد حدس نمی‌زنم.";
   }
 }
 
-async function taskImage(file,imgUrl,t){
+async function taskImage(file,imgUrl,t,hint){
   const ig1=goalAdd("خواندن متادیتای عکس");const ig2=goalAdd("تعقیب نشونه‌های عکس (مکان/زمان/متن تابلو/جست‌وجوی معکوس)");
   if(imgUrl){
     node("imgurl","🖼️ لینک عکس");
@@ -925,6 +982,11 @@ async function taskImage(file,imgUrl,t){
     } else {if(!S.verdict)S.verdict="داخل این عکس مختصات GPS نیست، پس از خود فایل نمی‌شود مکان را فهمید. متن تابلو و زمان ثبت (اگر باشند) پایین آمده‌اند؛ برای مکان، جست‌وجوی معکوس با لینک عمومی عکس راه بعدی است.";
       await finding("GPS داخل عکس","پیدا نشد — خیلی از عکس‌ها (مخصوصاً ارسال‌شده در پیام‌رسان) GPS ندارند","unknown",70,"about:exif-gps");
     }
+    if(hint){
+      addElement(hint,"راهنمای تو");
+      spawn("place","جست‌وجوی راهنمای مکان عکس: "+hint,1,tt=>taskPlace(hint,tt),t&&t.id);
+    }
+    if(texts.length)spawn("place","تحلیل نشونه‌های متن جاسازی‌شده عکس",1,tt=>analyzeImageClues(texts.join("\n"),tt),t&&t.id);
     try{
       const ocr=await Promise.race([ocrImage(file),
         new Promise((_,rej)=>setTimeout(()=>rej(new Error("OCR timeout")),60000))]);
@@ -932,7 +994,7 @@ async function taskImage(file,imgUrl,t){
         await finding("متن خوانده‌شده از عکس (OCR)",ocr.text.slice(0,500),
           ocr.conf>=60?"fact":"inference",Math.max(30,ocr.conf),"about:ocr");
         spawn("place","تحلیل نشونه‌های متن عکس",1,tt=>analyzeImageClues(ocr.text,tt),t&&t.id);
-      }else await finding("متن تابلو (OCR)","متنی در عکس خوانده نشد","unknown",55,"about:ocr");
+      }else{await finding("متن تابلو (OCR)","متنی در عکس خوانده نشد؛ المان شاخص عکس (دکل، ساختمان، خیابان، تابلو) را در بخش نقشه دستی اضافه کن و روی ماهواره تطبیق بده، یا راهنمای مکان را کنار عکس بنویس.","unknown",55,"about:ocr");addElement("المان شاخص این عکس را دستی مشخص کن","نیازمند چشم تو");}
     }catch(e){
       await finding("متن تابلو (OCR)","OCR اجرا نشد ("+String(e&&e.message||e)+")؛ متن جاسازی‌شده و EXIF خوانده شد","unknown",40,"about:ocr");
     }
@@ -1071,8 +1133,110 @@ function graphSvg(nodes,edges){
 }
 
 function favicon(url){try{return "https://www.google.com/s2/favicons?domain="+new URL(url).hostname+"&sz=64";}catch(e){return "";}}
+
+/* ---------- map / aerial / satellite tile views with pin ---------- */
+const MAP={layer:"satellite",zoom:16,center:null,placeKey:""};
+const LAYERS={
+ map:{fa:"🗺️ نقشه",attrib:"© OpenStreetMap",urls:(z,x,y)=>["https://tile.openstreetmap.org/"+z+"/"+x+"/"+y+".png"]},
+ aerial:{fa:"🛩️ هوایی",attrib:"Esri World Imagery + برچسب‌ها",urls:(z,x,y)=>[
+   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+z+"/"+y+"/"+x,
+   "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/"+z+"/"+y+"/"+x,
+   "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/"+z+"/"+y+"/"+x]},
+ satellite:{fa:"🛰️ ماهواره",attrib:"Esri World Imagery",urls:(z,x,y)=>[
+   "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"+z+"/"+y+"/"+x]}
+};
+function lonLatToPx(lat,lon,z){const n=Math.pow(2,z)*256;const x=(lon+180)/360*n;
+ const sin=Math.sin(lat*Math.PI/180);const y=(0.5-Math.log((1+sin)/(1-sin))/(4*Math.PI))*n;return{x,y};}
+function pxToLonLat(x,y,z){const n=Math.pow(2,z)*256;const lon=x/n*360-180;
+ const lat=Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI;return{lat,lon};}
+function tileMapHtml(layer,place,zoom,h){
+ const W=900,H=h||360,c=lonLatToPx(MAP.center.lat,MAP.center.lon,zoom);
+ const pin=lonLatToPx(place.lat,place.lon,zoom);
+ let tiles="";
+ const x0=Math.floor((c.x-W/2)/256),x1=Math.floor((c.x+W/2)/256);
+ const y0=Math.floor((c.y-H/2)/256),y1=Math.floor((c.y+H/2)/256);
+ const max=Math.pow(2,zoom)-1;
+ for(let tx=x0;tx<=x1;tx++)for(let ty=y0;ty<=y1;ty++){
+   if(ty<0||ty>max)continue;const wx=((tx% (max+1))+(max+1))%(max+1);
+   const left=tx*256-(c.x-W/2),top=ty*256-(c.y-H/2);
+   for(const u of LAYERS[layer].urls(zoom,wx,ty))
+     tiles+='<img class="tile" loading="lazy" alt="" src="'+u+'" style="left:'+left+'px;top:'+top+'px">';
+ }
+ const px=pin.x-(c.x-W/2),py=pin.y-(c.y-H/2);
+ return '<div class="tilemap" data-tilemap="'+layer+'" style="height:'+H+'px">'+tiles+
+  '<div class="pinmark" style="left:'+px+'px;top:'+py+'px">📍</div>'+
+  '<div class="attrib">'+LAYERS[layer].attrib+' · z'+zoom+'</div></div>';
+}
+function renderMap(places){
+ const p=places[0];if(!p)return;
+ const key=p.lat.toFixed(5)+","+p.lon.toFixed(5);
+ if(MAP.placeKey!==key){MAP.placeKey=key;MAP.center={lat:p.lat,lon:p.lon};}
+ if(!MAP.center)MAP.center={lat:p.lat,lon:p.lon};
+ document.querySelectorAll("#layerBtns [data-layer]").forEach(b=>b.classList.toggle("on",b.dataset.layer===MAP.layer));
+ const sig=[key,MAP.layer,MAP.zoom,MAP.center.lat.toFixed(5),MAP.center.lon.toFixed(5),
+   (S.imageInfo&&S.imageInfo.preview)?"img":"",places.length].join("|");
+ if($("mapBox").dataset.sig===sig){renderElements();return;}
+ $("mapBox").dataset.sig=sig;
+ $("mapBox").innerHTML=tileMapHtml(MAP.layer,p,MAP.zoom,360)+
+  '<p class="sub">نمای اصلی: <b>'+LAYERS[MAP.layer].fa+'</b> — با موس/انگشت بکش تا جابه‌جا شود. پین روی مختصات پیدا‌شده است.</p>';
+ // all three views at once, like the examples: map + aerial + satellite
+ $("mapViews").innerHTML='<div class="mapviews">'+["map","aerial","satellite"].map(l=>
+   '<figure><figcaption>'+LAYERS[l].fa+'</figcaption>'+tileMapHtml(l,p,Math.max(14,MAP.zoom-1),210)+'</figure>').join("")+"</div>"+
+  ((S.imageInfo&&S.imageInfo.preview)?
+   '<h3>🔍 مقایسه عکس با ماهواره</h3><div class="compare"><div><b>عکس تو</b><img src="'+S.imageInfo.preview+'"></div>'+
+   '<div><b>ماهواره همان نقطه</b>'+tileMapHtml("satellite",p,MAP.zoom,210)+'</div></div>'+
+   '<p class="sub">المان شاخص عکس را در نمای ماهواره پیدا کن؛ شکل ساختمان، خیابان، دکل و استخر باید با همان هندسه کنار هم باشند.</p>':"");
+ $("pins").innerHTML=places.map((x,i)=>'<div class="pin">📍 <b>'+esc(String(x.name).slice(0,110))+"</b>"+
+  (x.type?' <span class="tag inference">'+esc(x.type)+'</span>':"")+"<br>"+
+  '<span class="mono">'+x.lat.toFixed(5)+", "+x.lon.toFixed(5)+"</span> "+
+  '<a target="_blank" href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">نقشه ↗</a> · '+
+  '<a target="_blank" href="https://www.google.com/maps/@?api=1&map_action=map&center='+x.lat+","+x.lon+'&zoom=17&basemap=satellite">ماهواره گوگل ↗</a> · '+
+  '<a target="_blank" href="https://www.bing.com/maps?cp='+x.lat+"~"+x.lon+'&lvl=17&style=a">هوایی بینگ ↗</a>'+
+  (x.web?' · <a target="_blank" href="'+esc(x.web)+'">وب‌سایت رسمی ↗</a>':"")+"</div>").join("");
+ // drag to pan (main + views share centre)
+ document.querySelectorAll("[data-tilemap]").forEach(el=>{
+   let drag=null;
+   el.onpointerdown=e=>{drag={x:e.clientX,y:e.clientY,c:{...MAP.center}};el.setPointerCapture(e.pointerId);};
+   el.onpointermove=e=>{if(!drag)return;const z=el.closest(".mapviews,.compare")?Math.max(14,MAP.zoom-1):MAP.zoom;
+     const c=lonLatToPx(drag.c.lat,drag.c.lon,z);
+     MAP.center=pxToLonLat(c.x-(e.clientX-drag.x),c.y-(e.clientY-drag.y),z);
+     $("mapBox").dataset.sig="";renderSummary();};
+   el.onpointerup=()=>drag=null;
+ });
+ renderElements();
+}
+const ELEM_PRESETS=["دکل / برج بلند","ساختمان شاخص","استخر / مخزن آب","خیابان و جدول","سقف ساختمان","کوه و خط افق","تابلو / مغازه","پوشش گیاهی و خاک","پل / رودخانه","میدان / پارکینگ"];
+function addElement(name,source){
+ if(!S||!name)return;name=String(name).trim();if(!name)return;
+ if(!S.elements.some(e=>e.name===name))S.elements.push({name,matched:false,source:source||"دستی"});
+ renderElements();
+}
+function renderElements(){
+ const list=$("elemList");if(!list)return;
+ const presets=$("elemPresets");
+ if(presets&&!presets.innerHTML)presets.innerHTML=ELEM_PRESETS.map(x=>'<button data-elem="'+esc(x)+'">+ '+esc(x)+"</button>").join("");
+ if(presets)presets.querySelectorAll("[data-elem]").forEach(b=>b.onclick=()=>addElement(b.dataset.elem,"پیشنهاد"));
+ const els=(S&&S.elements)||[];
+ list.innerHTML=els.length?els.map((e,i)=>'<label class="elem"><input type="checkbox" data-elem-i="'+i+'"'+(e.matched?" checked":"")+
+   '><span>'+(e.matched?"✅":"🧩")+" <b>"+esc(e.name)+'</b> <span class="sub">('+esc(e.source)+")</span></span></label>").join("")
+  :'<p class="sub">هنوز المانی ثبت نشده؛ از دکمه‌های بالا یا ورودی، المان خاص عکس را اضافه کن.</p>';
+ list.querySelectorAll("[data-elem-i]").forEach(cb=>cb.onchange=()=>{els[+cb.dataset.elemI].matched=cb.checked;renderElements();});
+ const m=els.filter(e=>e.matched).length;
+ $("elemVerdict").innerHTML=els.length?("تطابق‌های تأییدشده روی ماهواره: <b>"+m+" از "+els.length+"</b> — "+
+   (m>=3?'<span class="ok">✅ حداقل سه تطابق مستقل کامل شد؛ مکان با المان‌های شاخص تأیید می‌شود.</span>'
+        :"برای تأیید مکان حداقل ۳ تطابق مستقل لازم است.")):"";
+}
+document.addEventListener("click",e=>{
+ const lb=e.target.closest("#layerBtns [data-layer]");
+ if(lb){MAP.layer=lb.dataset.layer;$("mapBox").dataset.sig="";renderSummary();return;}
+ const zb=e.target.closest("#layerBtns [data-zoom]");
+ if(zb){MAP.zoom=Math.min(19,Math.max(3,MAP.zoom+ +zb.dataset.zoom));$("mapBox").dataset.sig="";renderSummary();}
+ const ea=e.target.closest("#elemAdd");
+ if(ea){addElement($("elemInput").value,"دستی");$("elemInput").value="";}
+});
+
 function renderSummary(){
-  const has=S&&(S.verdict||S.profiles.length||S.places.length||S.emailInfo||S.imageInfo||S.shadowInfo||(S.faces&&S.faces.length));
+  const has=S&&(S.verdict||S.profiles.length||S.places.length||(S.elements&&S.elements.length)||S.emailInfo||S.imageInfo||S.shadowInfo||(S.faces&&S.faces.length));
   $("summaryCard").classList.toggle("hidden",!has);
   if(!has)return;
   let h='<div class="verdict">'+esc(S.verdict||"تحقیق در حال اجراست…")+"</div>";
@@ -1092,17 +1256,7 @@ function renderSummary(){
   // map
   const places=S.places.filter(p=>isFinite(p.lat)&&isFinite(p.lon));
   $("mapCard").classList.toggle("hidden",!places.length);
-  if(places.length){
-    const p=places[0],d=0.02;
-    const bbox=[p.lon-d,p.lat-d,p.lon+d,p.lat+d].join(",");
-    const src="https://www.openstreetmap.org/export/embed.html?bbox="+bbox+"&layer=mapnik&marker="+p.lat+","+p.lon;
-    if($("mapBox").dataset.src!==src){$("mapBox").dataset.src=src;
-      $("mapBox").innerHTML='<iframe title="نقشه" loading="lazy" src="'+src+'"></iframe>';}
-    $("pins").innerHTML=places.map((x,i)=>'<div class="pin">📍 <b>'+esc(x.name.slice(0,110))+"</b><br>"+
-      '<span class="mono">'+x.lat.toFixed(5)+", "+x.lon.toFixed(5)+"</span> "+
-      '<a target="_blank" href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">باز کردن در نقشه بزرگ ↗</a>'+
-      (x.web?' · <a target="_blank" href="'+esc(x.web)+'">وب‌سایت رسمی ↗</a>':"")+"</div>").join("");
-  }
+  if(places.length)renderMap(places);
   renderGallery();const fc=$("faceCard");if(fc){fc.classList.toggle("hidden",!(S.faces&&S.faces.length));if(S.faces&&S.faces.length)$("faces").innerHTML=faceCardsHtml(S.faces,false);}
   // cards
   let ch="",title="نتیجه‌ها";
@@ -1195,7 +1349,7 @@ function reportHtml(){
   "<h1>گزارش موتور اوسینت</h1><p class='sub'>هدف: "+esc(S.goal)+"<br>زمان: "+esc(S.started.toLocaleString("fa-IR"))+
   "<br>تسک: "+S.tasks.length+" | یافته: "+S.findings.length+" | منبع مستقل: "+S.sources.size+"</p>"+
   "<h2>خلاصه</h2><p>"+esc(S.verdict||"")+"</p>"+
-  (S.profiles&&S.profiles.length?"<h2>حساب‌های پیدا‌شده (با داده واقعی پروفایل)</h2>"+S.profiles.map(pr=>'<div style="border:1px solid #333;border-radius:14px;padding:12px;margin:10px 0">'+(pr.avatar?'<img src="'+esc(pr.avatar)+'" style="width:56px;height:56px;border-radius:50%;vertical-align:middle"> ':"")+"<b>"+esc(pr.site)+"</b> "+(pr.cls==="confirmed"?"✔ قطعاً هست":"؟ محتمل")+"<p>"+esc(pr.detail||"")+'</p><a href="'+esc(pr.url)+'">باز کردن پروفایل</a></div>').join(""):"")+(S.places&&S.places.length?"<p>نقشه: <a href=\"https://www.openstreetmap.org/?mlat="+S.places[0].lat+"&mlon="+S.places[0].lon+"\">"+esc(S.places[0].name)+"</a></p>":"")+"<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
+  (S.profiles&&S.profiles.length?"<h2>حساب‌های پیدا‌شده (با داده واقعی پروفایل)</h2>"+S.profiles.map(pr=>'<div style="border:1px solid #333;border-radius:14px;padding:12px;margin:10px 0">'+(pr.avatar?'<img src="'+esc(pr.avatar)+'" style="width:56px;height:56px;border-radius:50%;vertical-align:middle"> ':"")+"<b>"+esc(pr.site)+"</b> "+(pr.cls==="confirmed"?"✔ قطعاً هست":"؟ محتمل")+"<p>"+esc(pr.detail||"")+'</p><a href="'+esc(pr.url)+'">باز کردن پروفایل</a></div>').join(""):"")+(S.places&&S.places.length?"<h2>مکان: نقشه، هوایی، ماهواره</h2>"+S.places.map(x=>"<p>📍 "+esc(x.name)+" ("+x.lat.toFixed(5)+", "+x.lon.toFixed(5)+")<br><a href=\"https://www.openstreetmap.org/?mlat="+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+"\">نقشه</a> · <a href=\"https://www.google.com/maps/@?api=1&map_action=map&center="+x.lat+","+x.lon+"&zoom=17&basemap=satellite\">ماهواره</a> · <a href=\"https://www.bing.com/maps?cp="+x.lat+"~"+x.lon+"&lvl=17&style=a\">هوایی</a></p>").join(""):"")+(S.elements&&S.elements.length?"<h2>المان‌های شاخص و تطبیق ماهواره</h2><ul>"+S.elements.map(e=>"<li>"+(e.matched?"✅":"🧩")+" "+esc(e.name)+" ("+esc(e.source)+")</li>").join("")+"</ul>":"")+"<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
   "<h2>تسک‌ها (برنامه‌ریز و عنکبوت نشونه‌ها)</h2><ul>"+tasks+"</ul>"+
   "<h2>یافته‌ها و دفتر شواهد</h2><table><tr><th>یافته</th><th>جزئیات</th><th>نوع</th><th>اطمینان</th><th>منبع</th><th>هش</th></tr>"+rows+"</table>"+
   "<p class='sub'>فقط اطلاعات عمومی بررسی شده است. یکسان بودن نام کاربری ثابت نمی‌کند حساب‌ها مال یک نفرند؛ موارد «محتمل» نیازمند باز کردن دستی‌اند.</p></html>";
@@ -1259,7 +1413,7 @@ async function taskName(name,t){
 }
 function detectMode(v,file){
   v=(v||"").trim();
-  if(file)return{mode:"image"};
+  if(file)return{mode:"image",value:v};
   if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return{mode:"email",value:v};
   const sh=v.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(\d{4}-\d{2}-\d{2})\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?$/);
   if(sh)return{mode:"shadow",lat:sh[1],lon:sh[2],date:sh[3],az:sh[4],ratio:sh[5]||""};
@@ -1303,9 +1457,9 @@ $("runBtn").onclick=async()=>{
     }else if(mode==="image"){
       const f=$("smartFile").files[0]||$("inFile").files[0];const url=$("inImgUrl").value.trim();
       if(!f&&!url)throw new Error("عکس انتخاب کن یا لینک عمومی بده");
-      if(url&&!guard0(url))throw new Error("لینک عکس عمومی و معتبر نیست");
+      if(url&&/^https?:\/\//i.test(url)&&!guard0(url))throw new Error("لینک عکس عمومی و معتبر نیست");
       S=newState("عکس"+(f?": "+f.name:""));
-      spawn("image","تحلیل عکس روی گوشی",0,t=>taskImage(f,url,t));
+      spawn("image","تحلیل عکس روی گوشی",0,t=>taskImage(f,url&&/^https?:\/\//i.test(url)?url:"",t,url&&!/^https?:\/\//i.test(url)?url:""));
     }else if(mode==="shadow"){
       const lat=parseFloat($("shLat").value),lon=parseFloat($("shLon").value);
       const az=parseFloat($("shAz").value),ratio=parseFloat($("shRatio").value)||0;
@@ -1317,7 +1471,10 @@ $("runBtn").onclick=async()=>{
       spawn("shadow","کرونولوکیشن سایه",0,t=>taskShadow(lat,lon,date,az,ratio,t));
     }
     $("status").textContent="تحقیق در حال اجراست؛ تسک‌ها و نشونه‌ها زنده اضافه می‌شوند…";
-    render();await runQueue();await scanFacesFromState();render();
+    render();await runQueue();await scanFacesFromState();
+    if(S&&!S.findings.length)await finding("نتیجه‌ای پیدا نشد","هیچ منبع عمومی برای این ورودی جواب نداد؛ ورودی را کامل‌تر کن (شهر برای مکان، راهنما کنار عکس، گونه دیگر آیدی).","unknown",50,"about:empty");
+    if(S&&!S.verdict)S.verdict="تحقیق تمام شد؛ یافته‌ها پایین آمده‌اند.";
+    render();
     $("status").textContent="تمام شد ✅ جواب ساده پایین آمده؛ جزئیات فنی اگر خواستی در بخش بسته‌ی زیر است.";
   }catch(err){$("status").textContent="⚠ "+(err.message||err);}
   btn.disabled=false;
@@ -1528,7 +1685,7 @@ $("photoClose").onclick=closePhoto;
 $("photoPrev").onclick=()=>openPhoto(galleryIdx-1);
 $("photoNext").onclick=()=>openPhoto(galleryIdx+1);
 $("photoModal").addEventListener("click",e=>{if(e.target.id==="photoModal")closePhoto();});
-gateInit();renderCases();
+gateInit();renderCases();renderAgent();
 </script><script>
 (function(){
  const $=id=>document.getElementById(id);
