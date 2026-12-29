@@ -55,18 +55,30 @@ export default {
           ["@cf/llava-hf/llava-1.5-7b-hf", {prompt:simple,image:[...Uint8Array.from(atob(image.split(",")[1]),c=>c.charCodeAt(0))],max_tokens:512}],
           ["@cf/unum/uform-gen2-qwen-500m", {prompt:simple,image:[...Uint8Array.from(atob(image.split(",")[1]),c=>c.charCodeAt(0))],max_tokens:512}],
         ];
+
+        const qualityOk=(txt)=>{
+          const t=String(txt||"").trim(); if(t.length<40) return false;
+          const lines=t.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+          const counts={}; let maxRep=0;
+          for(const l of lines){counts[l]=(counts[l]||0)+1; if(counts[l]>maxRep)maxRep=counts[l];}
+          if(lines.length>8 && maxRep>Math.max(4,lines.length*0.25)) return false;
+          const words=t.split(/\s+/); const wc={}; let mw=0;
+          for(let i=0;i+3<words.length;i++){const g=words.slice(i,i+4).join(" "); wc[g]=(wc[g]||0)+1; if(wc[g]>mw)mw=wc[g];}
+          if(mw>6) return false;
+          return true;
+        };
         let out=null; const errs=[];
         for(const [model,input] of attempts){
           try{
             let r=await env.AI.run(model,input);
             let txt=r&&(r.response||r.description||(r.choices&&r.choices[0]&&r.choices[0].message&&r.choices[0].message.content));
-            if(txt&&String(txt).trim().length>20){out={response:String(txt),_model:model,_attempts:errs};break;}
-            errs.push(model+": empty");
+            if(txt&&qualityOk(txt)){out={response:String(txt),_model:model,_attempts:errs};break;}
+            errs.push(model+": empty/low-quality");
           }catch(e){
             const msg=String(e&&e.message||e);
             if(/5016|agree/i.test(msg)){
               try{ await env.AI.run(model,{prompt:"agree"}); const r2=await env.AI.run(model,input);
-                const t2=r2&&(r2.response||r2.description); if(t2&&String(t2).trim().length>20){out={response:String(t2),_model:model,_attempts:errs};break;} errs.push(model+": empty after agree");
+                const t2=r2&&(r2.response||r2.description); if(t2&&qualityOk(t2)){out={response:String(t2),_model:model,_attempts:errs};break;} errs.push(model+": empty after agree");
               }catch(e2){errs.push(model+": "+String(e2&&e2.message||e2).slice(0,160));}
             } else errs.push(model+": "+msg.slice(0,160));
           }
