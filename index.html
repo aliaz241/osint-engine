@@ -303,6 +303,9 @@ const SITES=[
 ["Wattpad","https://www.wattpad.com/user/{u}",[]],["Patreon","https://www.patreon.com/{u}",[]],
 ["VK","https://vk.com/{u}",[]],["About.me","https://about.me/{u}",[]],
 ["ProductHunt","https://www.producthunt.com/@{u}",[],2],["SlideShare","https://www.slideshare.net/{u}",[],2],
+["Threads","https://www.threads.net/@{u}",[],2],["Spotify","https://open.spotify.com/user/{u}",[],2],
+["Substack","https://{u}.substack.com/",["page not found"]],["Tumblr","https://{u}.tumblr.com/",["there's nothing here"]],
+["Fiverr","https://www.fiverr.com/{u}",[],1],["Upwork","https://www.upwork.com/freelancers/{u}",[],1],
 ];
 function titleOf(html){const m=String(html||"").match(/<title[^>]*>([^<]{0,200})<\/title>/i);return m?m[1].trim():"";}
 function ogTitle(html){const m=String(html||"").match(/property=["']og:title["'] content=["']([^"']{0,200})["']/i);return m?m[1].trim():"";}
@@ -341,7 +344,8 @@ function classify(site,u,r){
   if(r.status>=200&&r.status<400){
     const inTitle=title.includes(u.toLowerCase())||og.toLowerCase().includes(u.toLowerCase());
     if(site[3]===1)return inTitle?"probable":"unknown";
-    if(site[3]===2)return inTitle?"confirmed":"unknown";
+    if(site[3]===2){const strong=og.toLowerCase().includes("@"+u.toLowerCase())||og.toLowerCase().includes("("+u.toLowerCase()+")")||title.includes("@"+u.toLowerCase());
+      return strong?"confirmed":(inTitle?"probable":"unknown");}
     if(inTitle)return"confirmed";
     return body.includes(u.toLowerCase())?"probable":"unknown";
   }
@@ -385,6 +389,8 @@ async function taskUsername(u,t,opts){opts=opts||{};
       j=>j&&j.total>0?{d:"پکیج‌های npm: "+j.objects.slice(0,5).map(o=>o.package.name+" (v"+o.package.version+")").join("، ")}:null],
     ["Gravatar","https://en.gravatar.com/"+encodeURIComponent(u)+".json",
       j=>j&&j.entry&&j.entry[0]?{d:"نام نمایشی: "+(j.entry[0].displayName||"—")+" | درباره: "+(j.entry[0].aboutMe||"—")+" | حساب‌های لینک‌شده: "+(j.entry[0].accounts||[]).map(a=>a.shortname+": "+a.username).join("، "),avatar:j.entry[0].thumbnailUrl,bio:j.entry[0].aboutMe}:null],
+    ["Reddit","https://www.reddit.com/user/"+encodeURIComponent(u)+"/about.json",
+      j=>j&&j.data&&j.data.name?{d:"کارما پست: "+(j.data.link_karma??"—")+" | کارما کامنت: "+(j.data.comment_karma??"—")+" | عضویت: "+new Date((j.data.created_utc||0)*1000).toISOString().slice(0,10)+((j.data.subreddit&&j.data.subreddit.public_description)?" | بیو: "+j.data.subreddit.public_description:""),avatar:j.data.icon_img,bio:j.data.subreddit&&j.data.subreddit.public_description}:null],
     ["Codeberg","https://codeberg.org/api/v1/users/"+encodeURIComponent(u),
       j=>j&&j.login?{d:"نام: "+(j.full_name||"—")+" | بیو: "+(j.description||"—")+" | دنبال‌کننده: "+j.followers+" | عضویت: "+String(j.created||"").slice(0,10),avatar:j.avatar_url,bio:j.description,blog:j.website}:null],
   ];
@@ -452,6 +458,18 @@ async function taskUsername(u,t,opts){opts=opts||{};
     unknown+" نامشخص (دیوار ورود/ضدربات؛ نبودن را ثابت نمی‌کند). "+
     "یکسان بودن نام کاربری ثابت نمی‌کند همه حساب‌ها مال یک نفرند.",
     "inference",75,"about:summary");
+  // cross-match: same display name / bio words across accounts = stronger same-person evidence
+  try{
+    const profs=S.profiles.filter(x=>x.cls==="confirmed");
+    const names={};
+    profs.forEach(x=>{const m=/نام[^:|]*:\s*([^|]+)/.exec(x.detail||"");if(m){const n=m[1].trim().toLowerCase();if(n&&n!=="—")(names[n]=names[n]||[]).push(x.site);}});
+    const shared=Object.entries(names).filter(([,v])=>v.length>=2);
+    if(shared.length)await finding("تطابق هویتی بین حساب‌ها",
+      shared.map(([n,v])=>"نام نمایشی «"+n+"» در "+v.join(" و ")+" یکی است").join("؛ ")+
+      " — این احتمال یکی بودن صاحب حساب‌ها را بالا می‌برد، ولی اثبات قطعی نیست.","inference",80,"about:crossmatch");
+    else if(profs.length>=2)await finding("تطابق هویتی بین حساب‌ها",
+      "نام نمایشی مشترکی بین حساب‌های تأییدشده پیدا نشد؛ ممکن است بعضی هم‌نام‌ها مال شخص دیگری باشند. بیو و عکس هر کارت را مقایسه کن.","unknown",60,"about:crossmatch");
+  }catch(e){}
   if(g1!==null&&confirmed+probable>0)goalProve(g1);
   if(g2!==null&&S.tasks.length>tasksBefore)goalProve(g2);
 }
@@ -679,12 +697,128 @@ async function ocrImage(file){
       setTimeout(()=>rej(new Error("OCR library timeout")),20000);
     });
   }
-  const worker=await Tesseract.createWorker(["eng","fas"]);
+  const worker=await Tesseract.createWorker(["eng","fas","ara"]);
   try{
     const {data}=await worker.recognize(file);
-    return{text:(data.text||"").trim(),conf:Math.round(data.confidence||0)};
+    let best={text:(data.text||"").trim(),conf:Math.round(data.confidence||0)};
+    if(best.conf<70){ // second pass: upscale + grayscale/contrast helps small signs
+      try{
+        const bmp=await createImageBitmap(file);
+        const scale=Math.min(2.5,2400/Math.max(bmp.width,bmp.height)||1);
+        const cv=document.createElement("canvas");
+        cv.width=Math.round(bmp.width*scale);cv.height=Math.round(bmp.height*scale);
+        const cx=cv.getContext("2d");cx.filter="grayscale(1) contrast(1.4)";
+        cx.drawImage(bmp,0,0,cv.width,cv.height);
+        const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+        if(blob){const d2=await worker.recognize(blob);
+          const t2=(d2.data.text||"").trim(),c2=Math.round(d2.data.confidence||0);
+          if(t2.length>best.text.length||c2>best.conf)best={text:t2,conf:Math.max(c2,best.conf)};}
+      }catch(e){}
+    }
+    return best;
   }finally{await worker.terminate();}
 }
+
+/* ---------- image clue analysis: never guess a country ---------- */
+function scriptOf(text){
+  const counts={};
+  const ranges=[["فارسی/عربی",/[\u0600-\u06FF]/g],["لاتین",/[A-Za-z]/g],["سیریلیک (روسی/اوکراینی)",/[\u0400-\u04FF]/g],
+    ["چینی/ژاپنی/کره‌ای",/[\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]/g],["عبری",/[\u0590-\u05FF]/g],
+    ["یونانی",/[\u0370-\u03FF]/g],["هندی",/[\u0900-\u097F]/g],["تایلندی",/[\u0E00-\u0E7F]/g]];
+  for(const [n,re] of ranges){const m=text.match(re);if(m)counts[n]=m.length;}
+  return Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+}
+function extractClues(text){
+  const lines=text.split(/\n/).map(x=>x.trim()).filter(x=>x.length>=3);
+  const clues=[];
+  const add=(kind,value,score)=>{value=value.trim().replace(/\s+/g," ");
+    if(value.length>=3&&!clues.some(c=>c.value.toLowerCase()===value.toLowerCase()))clues.push({kind,value,score});};
+  // domains / phones = strongest
+  (text.match(/(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:ir|com|net|org|co|io|me|info|shop|store)\b/gi)||[]).forEach(d=>add("دامنه/وب‌سایت",d,50));
+  (text.match(/(?:\+?\d[\d\s\-()]{7,}\d)/g)||[]).forEach(d=>add("شماره تلفن",d,40));
+  const streetRe=/(خیابان|کوچه|بلوار|میدان|جاده|بزرگراه|پلاک|street|st\.|avenue|ave\.|road|rd\.|boulevard|square|plaza|rue|straße|strasse|caddesi|sokak)/i;
+  const shopRe=/(فروشگاه|مغازه|رستوران|کافه|هتل|داروخانه|بیمارستان|مدرسه|دانشگاه|بازار|مرکز خرید|shop|store|restaurant|cafe|hotel|pharmacy|hospital|school|university|market|mall|bakery)/i;
+  for(const line of lines){
+    if(streetRe.test(line))add("نام خیابان/کوچه",line,45);
+    else if(shopRe.test(line))add("نام مغازه/مکان",line,45);
+    // Capitalized multiword proper nouns (signs/brands)
+    (line.match(/(?:[A-ZÀ-Þ][A-Za-zÀ-ÿ0-9&'’.-]+)(?:\s+(?:[A-ZÀ-Þ][A-Za-zÀ-ÿ0-9&'’.-]+|of|the|de|al|du|la|le))+/g)||[])
+      .forEach(m=>{if(!/^(The|And|For|With)\b/.test(m))add("اسم خاص/برند",m,35);});
+    // Persian multiword lines likely sign names
+    if(/[\u0600-\u06FF]{3,}/.test(line)&&line.split(/\s+/).length>=2&&line.length<=60)add("متن فارسی تابلو",line,30);
+    // ALL-CAPS brand-like token
+    (line.match(/\b[A-Z]{4,}(?:\s[A-Z]{3,})?\b/g)||[]).forEach(m=>add("برند/تابلو",m,25));
+  }
+  return clues.sort((a,b)=>b.score-a.score).slice(0,8);
+}
+async function analyzeImageClues(text,t){
+  const scripts=scriptOf(text);
+  if(scripts.length)await finding("خط/زبان متن عکس",
+    scripts.map(([n,c])=>n+" ("+c+" حرف)").join("، ")+
+    " — خط به‌تنهایی کشور را ثابت نمی‌کند؛ فقط یک نشونه‌ی ضعیف است.","inference",55,"about:ocr-script");
+  const clues=extractClues(text);
+  if(!clues.length){
+    await finding("نشونه‌ی مکانی در عکس","اسم خاص، نام مغازه/خیابان، برند یا دامنه‌ی مشخصی از متن عکس استخراج نشد؛ بدون نشونه، کشور یا شهر حدس زده نمی‌شود.","unknown",65,"about:clues");
+    if(!S.verdict)S.verdict="از متن این عکس نشونه‌ی مشخصی (اسم مغازه، خیابان، برند یا دامنه) درنیامد، پس مکان را حدس نمی‌زنم. جست‌وجوی معکوس با لینک عمومی عکس راه بعدی است.";
+    return;
+  }
+  await finding("نشونه‌های استخراج‌شده از عکس",
+    clues.map(c=>"• "+c.kind+": «"+c.value+"»").join("\n"),"inference",70,"about:clues");
+  clues.forEach(c=>addCat("location","نشونه عکس: "+c.kind,c.value,70,"about:clues"));
+  // Search each strong clue; score candidates by evidence, require margin
+  const cand={};
+  for(const clue of clues.filter(c=>c.score>=30).slice(0,5)){
+    if(clue.kind==="شماره تلفن")continue;
+    const q=clue.kind==="دامنه/وب‌سایت"?clue.value.replace(/\.(ir|com|net|org|co|io|me|info|shop|store)(\.[a-z]{2})?$/i,""):clue.value;
+    const {url,list}=await nominatim(q);
+    for(const p of list.slice(0,5)){
+      const key=Number(p.lat).toFixed(3)+","+Number(p.lon).toFixed(3);
+      const disp=String(p.display_name||"");
+      let score=clue.score;
+      const words=q.toLowerCase().split(/\s+/).filter(w=>w.length>=3);
+      const overlap=words.filter(w=>disp.toLowerCase().includes(w)).length;
+      score+=overlap*15;
+      if(overlap===0)score-=25; // geocoder fuzzy match without name overlap = weak
+      if(clue.kind==="دامنه/وب‌سایت"&&/\.ir$/i.test(clue.value)&&/ایران|iran/i.test(disp))score+=30;
+      if(scripts.length&&scripts[0][0]==="فارسی/عربی"&&/[\u0600-\u06FF]/.test(disp))score+=10;
+      if(!cand[key]||cand[key].score<score)cand[key]={p,score,clues:[clue.value],url};
+      else if(!cand[key].clues.includes(clue.value)){cand[key].clues.push(clue.value);cand[key].score+=20;}
+    }
+    // Wikipedia cross-check for proper nouns
+    if(clue.kind==="اسم خاص/برند"||clue.kind==="نام مغازه/مکان"){
+      const wurl="https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=1&srsearch="+encodeURIComponent(clue.value);
+      const wr=await httpGet(wurl,{timeout:10000});
+      try{const wj=JSON.parse(wr.body);const hit=wj.query&&wj.query.search&&wj.query.search[0];
+        if(hit&&hit.title.toLowerCase().includes(clue.value.split(/\s+/)[0].toLowerCase()))
+          await finding("راستی‌آزمایی ویکی‌پدیا: "+hit.title,
+            String(hit.snippet||"").replace(/<[^>]+>/g,"")+" | https://en.wikipedia.org/wiki/"+encodeURIComponent(hit.title.replace(/ /g,"_")),
+            "inference",70,wurl);
+      }catch(e){}
+    }
+  }
+  const ranked=Object.values(cand).sort((a,b)=>b.score-a.score);
+  if(!ranked.length){
+    await finding("مکان از روی نشونه‌ها","نشونه‌ها روی نقشه نتیجه‌ای ندادند؛ مکان نامشخص است و حدس زده نمی‌شود.","unknown",60,"about:clues");
+    if(!S.verdict||/GPS/.test(S.verdict))S.verdict="نشونه‌های متن عکس روی نقشه پیدا نشدند؛ مکان را حدس نمی‌زنم. جست‌وجوی معکوس عکس را امتحان کن.";
+    return;
+  }
+  const top=ranked[0],second=ranked[1];
+  const confident=top.score>=70&&(!second||top.score-second.score>=20||top.clues.length>=2);
+  for(const r of ranked.slice(0,4)){
+    await finding((r===top&&confident?"مکان محتمل از نشونه‌های عکس: ":"گزینه مکانی (تأییدنشده): ")+String(r.p.display_name).slice(0,110),
+      "امتیاز شواهد: "+r.score+" | نشونه‌ها: "+r.clues.join("، ")+
+      " | مختصات: "+r.p.lat+", "+r.p.lon+
+      " | نقشه: https://www.openstreetmap.org/?mlat="+r.p.lat+"&mlon="+r.p.lon+"#map=15/"+r.p.lat+"/"+r.p.lon,
+      r===top&&confident?"inference":"unknown",Math.min(85,Math.max(30,r.score)),r.url);
+  }
+  if(confident){
+    S.places.push({name:String(top.p.display_name),lat:+top.p.lat,lon:+top.p.lon,type:"از نشونه عکس",web:""});
+    S.verdict="از نشونه‌های متن عکس ("+top.clues.join("، ")+") این مکان محتمل‌ترین گزینه است و پینش روی نقشه آمده؛ قطعی نیست، چون بر پایه‌ی متن تابلوست نه GPS.";
+  }else{
+    S.verdict="چند گزینه‌ی مکانی برای نشونه‌های عکس پیدا شد ولی شواهد برای انتخاب یکی کافی نیست؛ کشور را حدس نمی‌زنم. گزینه‌ها با امتیازشان پایین آمده‌اند؛ جست‌وجوی معکوس عکس می‌تواند قطعی‌ترش کند.";
+  }
+}
+
 async function taskImage(file,imgUrl,t){
   const ig1=goalAdd("خواندن متادیتای عکس");const ig2=goalAdd("تعقیب نشونه‌های عکس (مکان/زمان/متن تابلو/جست‌وجوی معکوس)");
   if(imgUrl){
@@ -741,9 +875,7 @@ async function taskImage(file,imgUrl,t){
       if(ocr.text){if(S.imageInfo)S.imageInfo.ocr=ocr.text.slice(0,500);
         await finding("متن خوانده‌شده از عکس (OCR)",ocr.text.slice(0,500),
           ocr.conf>=60?"fact":"inference",Math.max(30,ocr.conf),"about:ocr");
-        const placeGuess=ocr.text.split(/\n/).map(x=>x.trim()).filter(x=>x.length>=4)[0];
-        if(placeGuess)spawn("place","جست‌وجوی مکان از متن تابلو: "+placeGuess.slice(0,40),1,
-          tt=>taskPlace(placeGuess.slice(0,80),tt),t&&t.id);
+        spawn("place","تحلیل نشونه‌های متن عکس",1,tt=>analyzeImageClues(ocr.text,tt),t&&t.id);
       }else await finding("متن تابلو (OCR)","متنی در عکس خوانده نشد","unknown",55,"about:ocr");
     }catch(e){
       await finding("متن تابلو (OCR)","OCR اجرا نشد ("+String(e&&e.message||e)+")؛ متن جاسازی‌شده و EXIF خوانده شد","unknown",40,"about:ocr");
