@@ -35,6 +35,35 @@ a{color:var(--blue);text-decoration:none}
 .task{padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;font-size:13px;background:rgba(0,0,0,.2)}
 .log{font-size:12px;color:var(--m);line-height:2;max-height:220px;overflow:auto}
 .hidden{display:none}
+#tabs,[data-form]{display:none!important}
+.hero{font-size:22px;font-weight:900;line-height:1.8}
+#smartInput{font-size:18px;padding:16px;border-radius:18px}
+.examples{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.examples button{background:var(--panel2);color:var(--t);border:1px solid var(--line);border-radius:99px;padding:8px 14px;font:inherit;cursor:pointer}
+#runBtn{font-size:17px;padding:15px 34px;width:100%}
+.stats{display:none}
+
+.verdict{font-size:19px;font-weight:800;line-height:1.9}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.chip{padding:8px 14px;border-radius:99px;font-weight:800;font-size:14px;border:1px solid var(--line)}
+.chip.g{background:rgba(48,209,88,.16);color:#7dff9e}.chip.y{background:rgba(255,214,10,.15);color:#ffe66d}
+.chip.r{background:rgba(255,69,58,.13);color:#ff9d97}.chip.n{background:rgba(255,255,255,.08);color:var(--m)}
+.pcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.pcard{background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:18px;padding:14px}
+.pcard img.av{width:44px;height:44px;border-radius:50%;vertical-align:middle;margin-inline-end:8px;background:#222}
+.pcard .nm{font-weight:900;font-size:16px}.pcard p{margin:8px 0;color:var(--m);font-size:13px;line-height:1.9}
+.pcard a.open{display:inline-block;margin-top:6px;background:var(--panel2);padding:7px 14px;border-radius:99px;font-weight:800;font-size:13px}
+.mapbox iframe{width:100%;height:340px;border:0;border-radius:18px;background:#111}
+.pin{padding:8px 10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;font-size:13px}
+img.preview{max-width:100%;max-height:360px;border-radius:18px;display:block;margin:0 auto}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin-top:10px}
+.kv div{background:rgba(0,0,0,.25);border-radius:14px;padding:12px}.kv b{display:block;color:var(--m);font-size:12px;margin-bottom:4px}
+.timeline{position:relative;height:54px;background:linear-gradient(90deg,#101827,#3a4a6b 25%,#ffd60a55 50%,#3a4a6b 75%,#101827);border-radius:14px;margin:14px 0 4px;direction:ltr}
+.timeline .mark{position:absolute;top:0;height:100%;border-left:2px solid #fff}
+.timeline .range{position:absolute;top:8px;height:38px;background:rgba(48,209,88,.55);border-radius:8px;border:1px solid var(--green)}
+.timeline span{position:absolute;top:36px;font-size:10px;color:#fff;transform:translateX(-50%);white-space:nowrap}
+details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;padding:14px 18px;background:var(--panel);border:1px solid var(--line);border-radius:24px}
+
 @media(max-width:900px){.layout{grid-template-columns:1fr}aside{position:static;height:auto;padding:14px 16px 6px}.nav{display:flex;overflow-x:auto;gap:6px}.nav button{width:auto;white-space:nowrap;padding:10px 14px}.grid{grid-template-columns:1fr}.row{grid-template-columns:1fr}aside .card{display:none}}
 </style>
 <div class="layout">
@@ -56,6 +85,16 @@ a{color:var(--blue);text-decoration:none}
 <button class="ghost" id="reportBtn">⬇ گزارش کامل</button></div>
 
 <div class="card" id="formCard">
+<div class="hero">چی رو می‌خوای پیدا کنی؟</div>
+<p class="sub">نام کاربری، ایمیل، اسم یک مکان، لینک عکس، یا مختصات و جهت سایه رو همین‌جا بنویس؛ خودم تشخیص می‌دم چیه و جواب ساده رو اول نشون می‌دم.</p>
+<input id="smartInput" placeholder="مثلاً aliaz241 یا برج میلاد تهران یا name@example.com">
+<div class="examples">
+<button data-ex="aliaz241">👤 نام کاربری</button>
+<button data-ex="برج میلاد تهران">📍 مکان</button>
+<button data-ex="35.7,51.4,2026-06-21,300">🌗 سایه (مختصات،تاریخ،جهت)</button>
+</div>
+<label class="sub">یا عکس انتخاب کن: <input type="file" id="smartFile" accept="image/*"></label>
+
 <div data-form="username"><h2>👤 نام کاربری عمومی</h2><input id="inUser" placeholder="مثلاً aliaz241" dir="ltr" style="text-align:left"></div>
 <div data-form="email" class="hidden"><h2>✉️ ایمیل</h2><input id="inEmail" placeholder="name@example.com" dir="ltr" style="text-align:left"></div>
 <div data-form="place" class="hidden"><h2>📍 مکان عمومی</h2><input id="inPlace" placeholder="مثلاً برج میلاد تهران"></div>
@@ -67,7 +106,7 @@ a{color:var(--blue);text-decoration:none}
 <div class="row"><input id="shLat" placeholder="عرض جغرافیایی (35.7)" dir="ltr"><input id="shLon" placeholder="طول جغرافیایی (51.4)" dir="ltr"></div>
 <div class="row"><input id="shDate" type="date"><input id="shAz" placeholder="جهت سایه به درجه (0 تا 360)" dir="ltr"></div>
 <input id="shRatio" placeholder="نسبت طول سایه به ارتفاع جسم (اختیاری، مثلاً 1.5)" dir="ltr"></div>
-<div style="margin-top:10px"><button class="go" id="runBtn">▶ شروع تحقیق</button></div>
+<div style="margin-top:10px"><button class="go" id="runBtn">🔎 پیدا کن</button></div>
 <div class="bar"><i id="prog"></i></div>
 <div class="stats">
 <div class="stat"><b id="stTasks">0</b>تسک</div>
@@ -76,6 +115,10 @@ a{color:var(--blue);text-decoration:none}
 <div class="stat"><b id="stSrc">0</b>منبع مستقل</div>
 </div></div>
 
+<div class="card hidden" id="summaryCard"><h2>✅ خلاصه نتیجه — چی پیدا شد، چی نشد؟</h2><div id="summary"></div></div>
+<div class="card hidden" id="mapCard"><h2>🗺️ نقشه</h2><div class="mapbox" id="mapBox"></div><div id="pins"></div></div>
+<div class="card hidden" id="cardsCard"><h2 id="cardsTitle">نتیجه‌ها</h2><div id="cards"></div></div>
+<details class="raw"><summary>🔧 جزئیات فنی و داده خام (گراف، تسک‌ها، دفتر شواهد)</summary>
 <div class="grid">
 <div class="card"><h2>🕸️ گراف دارایی عمومی</h2><div id="graphA"><p class="sub">هنوز چیزی نیست.</p></div>
 <h3>گراف اکتشاف (تسک‌ها و زایش نشونه‌ها)</h3><div id="graphE"><p class="sub">هنوز چیزی نیست.</p></div></div>
@@ -87,7 +130,7 @@ a{color:var(--blue);text-decoration:none}
 
 <div class="card"><h2>🔎 یافته‌ها</h2><div id="findings"><p class="sub">هنوز تحقیقی اجرا نشده.</p></div></div>
 <div class="card"><h2>🧾 دفتر شواهد</h2><div id="evidence"><p class="sub">—</p></div></div>
-<div class="card"><h2>📚 پوشش مهارت‌ها</h2><div id="coverage"><p class="sub">—</p></div></div>
+<div class="card"><h2>📚 پوشش مهارت‌ها</h2><div id="coverage"><p class="sub">—</p></div></div></details>
 </main></div>
 <script>
 "use strict";
@@ -156,7 +199,7 @@ return x.map(v=>[0,8,16,24].map(sh=>((v>>sh)&255).toString(16).padStart(2,"0")).
 
 /* ---------- engine state ---------- */
 let S=null;
-function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date()};}
+function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:''};}
 function node(id,label,kind){if(!S.nodes.has(id))S.nodes.set(id,{id,label,kind:kind||"asset"});}
 function edge(a,b,rel){S.edges.push({a,b,rel});}
 function enode(id,label){if(!S.enodes.has(id))S.enodes.set(id,{id,label});}
@@ -265,7 +308,7 @@ async function taskUsername(u,t){
   // 1) public APIs (CORS-friendly, authoritative)
   const apis=[
     ["GitHub","https://api.github.com/users/"+encodeURIComponent(u),
-      j=>j.login?{d:"نام: "+(j.name||"—")+" | بیو: "+(j.bio||"—")+" | مخزن عمومی: "+j.public_repos+" | عضویت: "+String(j.created_at||"").slice(0,10)+(j.blog?" | وب‌سایت: "+j.blog:"")+(j.twitter_username?" | X: @"+j.twitter_username:""),blog:j.blog}:null],
+      j=>j.login?{d:"نام: "+(j.name||"—")+" | بیو: "+(j.bio||"—")+" | مخزن عمومی: "+j.public_repos+" | عضویت: "+String(j.created_at||"").slice(0,10)+(j.blog?" | وب‌سایت: "+j.blog:"")+(j.twitter_username?" | X: @"+j.twitter_username:""),blog:j.blog,avatar:j.avatar_url}:null],
     ["GitLab","https://gitlab.com/api/v4/users?username="+encodeURIComponent(u),
       j=>Array.isArray(j)&&j[0]?{d:"نام: "+j[0].name+" | "+(j[0].web_url||"")}:null],
     ["DEV","https://dev.to/api/users/by_username?url="+encodeURIComponent(u),
@@ -295,6 +338,7 @@ async function taskUsername(u,t){
     if(hit){
       apiVerdict[name]="confirmed";mark(name,"confirmed");
       node("site:"+name,name);edge("user:"+u,"site:"+name,"confirmed");
+      S.profiles.push({site:name,cls:"confirmed",detail:hit.d,avatar:hit.avatar||"",url:(SITES.find(x=>x[0]===name)||["",""])[1].replace("{u}",encodeURIComponent(u))});
       await finding("حساب تأییدشده در "+name+" (API عمومی)",hit.d,"fact",95,url);
       if(hit.blog)spawnDomain(hit.blog.startsWith("http")?hit.blog:"https://"+hit.blog,t,1);
     }else if(r.status===404||r.status===400){
@@ -314,6 +358,7 @@ async function taskUsername(u,t){
     if(x.cls==="confirmed"||x.cls==="probable"){
       const title=ogTitle(x.r.body)||titleOf(x.r.body);
       node("site:"+x.site[0],x.site[0]);edge("user:"+u,"site:"+x.site[0],x.cls);
+      S.profiles.push({site:x.site[0],cls:x.cls,detail:title||"",avatar:"",url:x.url});
       await finding((x.cls==="confirmed"?"حساب تأییدشده در ":"حساب محتمل در ")+x.site[0],
         (title?("عنوان پروفایل: "+title+" — "):"")+"وضعیت HTTP "+x.r.status+
         (x.cls==="probable"?"؛ برای اطمینان دستی بازش کن":""),
@@ -322,6 +367,8 @@ async function taskUsername(u,t){
     }
   }
   const checked=confirmed+probable+absent+unknown;
+  S.counts={checked,confirmed,probable,absent,unknown};
+  S.verdict="از "+checked+" سایت، "+confirmed+" حساب قطعاً پیدا شد"+(probable?"، "+probable+" حساب محتمل است (باید دستی بازشان کنی)":"")+". "+absent+" سایت این نام را ندارند و "+unknown+" سایت جواب قطعی ندادند (دیوار ورود یا ضدربات) — نامشخص یعنی «نمی‌دانیم»، نه اینکه حساب نیست. یادت باشد هم‌نام بودن ثابت نمی‌کند همه مال یک نفرند.";
   await finding("جمع‌بندی نام کاربری «"+u+"»",
     checked+" سایت بررسی شد: "+confirmed+" تأییدشده، "+probable+" محتمل، "+absent+" ناموجود، "+
     unknown+" نامشخص (دیوار ورود/ضدربات؛ نبودن را ثابت نمی‌کند). "+
@@ -389,6 +436,8 @@ async function taskEmail(email,t,fromSpider){
   try{const j=JSON.parse(kb.body);
     if(j.them&&j.them[0])await finding("Keybase پیدا شد","نام کاربری: "+j.them[0].basics.username,"fact",88,kbUrl);
   }catch(e){}
+  S.emailInfo={email,domain,mx:mxList||"",spf:spf||"",dmarc:dm||"",gravatar:g.status===200};
+  if(!S.verdict)S.verdict="دامنه‌ی «"+domain+"» "+(mxList?"سرور ایمیل دارد (MX پیدا شد)":"رکورد MX ندارد")+". SPF "+(spf?"دارد":"ندارد")+" و DMARC "+(dm?"دارد":"ندارد")+"؛ این‌ها یعنی ایمیل‌های این دامنه چقدر قابل جعل‌اند. جزئیات هر بخش پایین در کارت‌ها آمده.";
   spawnDomain("https://"+domain,t,1);
   if(!fromSpider){goalProve(eg1);goalProve(eg2);}
 }
@@ -396,7 +445,7 @@ async function taskEmail(email,t,fromSpider){
 /* ---------- place ---------- */
 async function nominatim(q){
   const url="https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&addressdetails=1&extratags=1&q="+encodeURIComponent(q);
-  const r=await httpGet(url,{proxyFirst:true,timeout:15000});
+  const r=await httpGet(url,{timeout:15000});
   try{const list=JSON.parse(r.body);if(Array.isArray(list)&&list.length)return{url,list};}catch(e){}
   // Photon (OpenStreetMap data, CORS-friendly) as fallback
   const purl="https://photon.komoot.io/api/?limit=5&q="+encodeURIComponent(q);
@@ -409,13 +458,29 @@ async function nominatim(q){
       type:f.properties.osm_value||f.properties.type||"—",
       osm_id:f.properties.osm_id,extratags:{}}));
     return{url:purl,list};
-  }catch(e){return{url,list:[]};}
+  }catch(e){}
+  // Wikipedia coordinates fallback (landmarks), then Open-Meteo (cities)
+  for(const lang of ["fa","en"]){
+    const wurl="https://"+lang+".wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrlimit=5&prop=coordinates&gsrsearch="+encodeURIComponent(q);
+    const wr=await httpGet(wurl,{timeout:12000});
+    try{const wj=JSON.parse(wr.body);const pages=Object.values((wj.query&&wj.query.pages)||{});
+      const withCoord=pages.filter(pg=>pg.coordinates&&pg.coordinates[0]).sort((a,b)=>(a.index||9)-(b.index||9));
+      if(withCoord.length)return{url:wurl,list:withCoord.map(pg=>({display_name:pg.title,lat:pg.coordinates[0].lat,lon:pg.coordinates[0].lon,type:"ویکی‌پدیا",osm_id:"wiki"+pg.pageid,extratags:{}}))};
+    }catch(e){}
+  }
+  const murl="https://geocoding-api.open-meteo.com/v1/search?count=5&language=fa&name="+encodeURIComponent(q);
+  const mr=await httpGet(murl,{timeout:12000});
+  try{const mj=JSON.parse(mr.body);
+    if(mj.results&&mj.results.length)return{url:murl,list:mj.results.map(r=>({display_name:[r.name,r.admin1,r.country].filter(Boolean).join("، "),lat:r.latitude,lon:r.longitude,type:"شهر/منطقه",osm_id:"om"+r.id,extratags:{}}))};
+  }catch(e){}
+  return{url,list:[]};
 }
 async function taskPlace(q,t){
   const pg1=goalAdd("پیدا کردن مکان عمومی روی نقشه");const pg2=goalAdd("تعقیب نشونه‌های مکان (وب‌سایت/دامنه)");
   node("place:"+q,"📍 "+q);
   const {url,list}=await nominatim(q);
-  if(!list.length){await finding("مکان پیدا نشد","OpenStreetMap نتیجه‌ای برای «"+q+"» نداد","unknown",50,url);return;}
+  if(!list.length){S.verdict="این مکان روی نقشه‌ی OpenStreetMap پیدا نشد. اسم را کامل‌تر بنویس (مثلاً شهر را هم اضافه کن) یا املای دیگری امتحان کن.";
+    await finding("مکان پیدا نشد","OpenStreetMap نتیجه‌ای برای «"+q+"» نداد","unknown",50,url);return;}
   const seenPlace=new Set();
   for(const p of list){
     const pk=String(p.display_name).slice(0,40)+"|"+Number(p.lat).toFixed(3)+"|"+Number(p.lon).toFixed(3);
@@ -423,6 +488,8 @@ async function taskPlace(q,t){
     node("osm:"+p.osm_id,"🗺️ "+String(p.display_name).slice(0,40));
     edge("place:"+q,"osm:"+p.osm_id,"match");
     const web=p.extratags&&(p.extratags.website||p.extratags["contact:website"]);
+    S.places.push({name:String(p.display_name),lat:+p.lat,lon:+p.lon,type:p.type||"",web:web||""});
+    if(!S.verdict)S.verdict="مکان روی نقشه پیدا شد؛ پین سبز پایین دقیقاً همان‌جاست. اگر چند نتیجه آمد، اولی محتمل‌ترین است و بقیه گزینه‌های مشابه‌اند.";
     await finding("مکان: "+String(p.display_name).slice(0,120),
       "مختصات: "+p.lat+", "+p.lon+" | نوع: "+(p.type||"—")+(web?" | وب‌سایت: "+web:"")+
       " | نقشه: https://www.openstreetmap.org/?mlat="+p.lat+"&mlon="+p.lon+"#map=16/"+p.lat+"/"+p.lon,
@@ -445,9 +512,10 @@ async function taskPlace(q,t){
 }
 async function reverseGeo(lat,lon,t){
   const url="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+lat+"&lon="+lon;
-  const r=await httpGet(url,{proxyFirst:true,timeout:15000});
+  const r=await httpGet(url,{timeout:15000});
   try{const j=JSON.parse(r.body);
-    if(j.display_name){await finding("مکان متناظر با مختصات",j.display_name,"fact",88,url);return;}
+    if(j.display_name){S.places.push({name:j.display_name,lat:+lat,lon:+lon,type:"مختصات",web:""});
+      await finding("مکان متناظر با مختصات",j.display_name,"fact",88,url);return;}
   }catch(e){}
   const purl="https://photon.komoot.io/reverse?lat="+lat+"&lon="+lon;
   const pr=await httpGet(purl,{timeout:12000});
@@ -553,6 +621,8 @@ async function taskImage(file,imgUrl,t){
     goalProve(ig2);
   }
   if(file){
+    S.imageInfo={name:file.name,sizeKB:Math.round(file.size/1024),preview:"",camera:"",dt:"",gps:null,ocr:"",texts:[]};
+    try{S.imageInfo.preview=await new Promise(res=>{const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(file);});}catch(e){}
     node("img:"+file.name,"🖼️ "+file.name.slice(0,30));
     const buf=await file.arrayBuffer();
     const hash=await sha256([...new Uint8Array(buf.slice(0,65536))].join(","));
@@ -560,12 +630,17 @@ async function taskImage(file,imgUrl,t){
     try{const bmp=await createImageBitmap(file);
       await finding("ابعاد عکس",bmp.width+"×"+bmp.height+" پیکسل","fact",95,"about:file");}catch(e){}
     const ex=parseExif(buf);
+    S.imageInfo.camera=((ex.make||"")+" "+(ex.model||"")).trim();
     if(ex.make||ex.model)await finding("دوربین",((ex.make||"")+" "+(ex.model||"")).trim(),"fact",92,"about:exif");
     const dt=ex.datetimeOriginal||ex.datetime;
+    S.imageInfo.dt=dt?String(dt):"";
     if(dt)await finding("زمان ثبت در EXIF",String(dt),"fact",90,"about:exif");
     const texts=embeddedText(buf);
+    S.imageInfo.texts=texts;
     if(texts.length)await finding("متن جاسازی‌شده در فایل (XMP/توضیحات)",texts.join(" | "),"fact",80,"about:xmp");
-    if(ex.lat!=null){
+    if(ex.lat!=null){S.imageInfo.gps={lat:ex.lat,lon:ex.lon};
+      S.places.push({name:"GPS داخل عکس",lat:ex.lat,lon:ex.lon,type:"GPS",web:""});
+      S.verdict="داخل فایل عکس مختصات GPS بود؛ پین روی نقشه‌ی پایین دقیقاً محل ثبت عکس است.";
       await finding("GPS داخل عکس",ex.lat.toFixed(6)+", "+ex.lon.toFixed(6)+
         " | نقشه: https://www.openstreetmap.org/?mlat="+ex.lat+"&mlon="+ex.lon+"#map=16/"+ex.lat+"/"+ex.lon,
         "fact",93,"about:exif-gps");
@@ -579,13 +654,13 @@ async function taskImage(file,imgUrl,t){
             "inference",75,"about:solar");
         },t&&t.id);
       }
-    } else {
+    } else {if(!S.verdict)S.verdict="داخل این عکس مختصات GPS نیست، پس از خود فایل نمی‌شود مکان را فهمید. متن تابلو و زمان ثبت (اگر باشند) پایین آمده‌اند؛ برای مکان، جست‌وجوی معکوس با لینک عمومی عکس راه بعدی است.";
       await finding("GPS داخل عکس","پیدا نشد — خیلی از عکس‌ها (مخصوصاً ارسال‌شده در پیام‌رسان) GPS ندارند","unknown",70,"about:exif-gps");
     }
     try{
       const ocr=await Promise.race([ocrImage(file),
         new Promise((_,rej)=>setTimeout(()=>rej(new Error("OCR timeout")),60000))]);
-      if(ocr.text){
+      if(ocr.text){if(S.imageInfo)S.imageInfo.ocr=ocr.text.slice(0,500);
         await finding("متن خوانده‌شده از عکس (OCR)",ocr.text.slice(0,500),
           ocr.conf>=60?"fact":"inference",Math.max(30,ocr.conf),"about:ocr");
         const placeGuess=ocr.text.split(/\n/).map(x=>x.trim()).filter(x=>x.length>=4)[0];
@@ -639,6 +714,8 @@ async function taskShadow(lat,lon,dateStr,shadowAz,ratio,t){
   const sg1=goalAdd("پیدا کردن زمان‌های سازگار با سایه");const sg2=goalAdd("راستی‌آزمایی مکان روی نقشه");
   node("shadow","🌗 سایه "+dateStr);
   const day=sunDay(lat,lon,dateStr);
+  S.shadowInfo={lat,lon,dateStr,day,ranges:[]};
+  S.places.push({name:"مختصات سایه",lat:+lat,lon:+lon,type:"سایه",web:""});
   await finding("خورشید آن روز","طلوع UTC "+day.sunrise+" | ظهر خورشیدی UTC "+day.noon+" (ارتفاع بیشینه "+day.maxElev+"°) | غروب UTC "+day.sunset,"fact",85,"about:solar");
   const sunAzTarget=((shadowAz+180)%360+360)%360;
   const elevTarget=ratio>0?Math.atan(1/ratio)*180/Math.PI:null;
@@ -655,6 +732,8 @@ async function taskShadow(lat,lon,dateStr,shadowAz,ratio,t){
   for(const h of hits){const mins=+h.t.slice(0,2)*60+ +h.t.slice(3);
     if(last&&mins-last.end<=2){last.end=mins;last.endT=h.t;}
     else{last={start:h.t,end:mins,endT:h.t,az:h.az,elev:h.elev};ranges.push(last);}}
+  S.shadowInfo.ranges=ranges.slice(0,6);
+  S.verdict=ranges.length?("سایه با این جهت در بازه‌ی سبز روی خط زمان جور درمی‌آید (ساعت UTC است؛ برای تهران ۳ ساعت و نیم اضافه کن). طلوع "+day.sunrise+" و غروب "+day.sunset+" UTC بوده."):("با این جهت سایه زمان دقیقی پیدا نشد؛ نزدیک‌ترین زمان پایین آمده. جهت سایه یا تاریخ را بازبینی کن.");
   if(ranges.length){
     for(const r of ranges.slice(0,6))
       await finding("زمان سازگار با سایه (UTC)",r.start+(r.endT!==r.start?" تا "+r.endT:"")+
@@ -703,6 +782,78 @@ function graphSvg(nodes,edges){
   s+='<div class="sub" style="margin-top:8px">'+arr.map(n=>esc(n.label)).join(" · ")+"</div>";
   return s;
 }
+
+function favicon(url){try{return "https://www.google.com/s2/favicons?domain="+new URL(url).hostname+"&sz=64";}catch(e){return "";}}
+function renderSummary(){
+  const has=S&&(S.verdict||S.profiles.length||S.places.length||S.emailInfo||S.imageInfo||S.shadowInfo);
+  $("summaryCard").classList.toggle("hidden",!has);
+  if(!has)return;
+  let h='<div class="verdict">'+esc(S.verdict||"تحقیق در حال اجراست…")+"</div>";
+  if(S.counts){const c=S.counts;
+    h+='<div class="chips"><span class="chip g">✔ پیدا شد: '+c.confirmed+"</span>"+
+    '<span class="chip y">؟ محتمل: '+c.probable+"</span>"+
+    '<span class="chip r">✘ نیست: '+c.absent+"</span>"+
+    '<span class="chip n">… نامشخص: '+c.unknown+"</span></div>"+
+    '<p class="sub">«محتمل» یعنی صفحه هست ولی سایت اجازه‌ی تأیید قطعی نمی‌دهد؛ روی «باز کردن پروفایل» بزن و خودت ببین. «نامشخص» یعنی سایت جواب نداد.</p>';}
+  $("summary").innerHTML=h;
+  // map
+  const places=S.places.filter(p=>isFinite(p.lat)&&isFinite(p.lon));
+  $("mapCard").classList.toggle("hidden",!places.length);
+  if(places.length){
+    const p=places[0],d=0.02;
+    const bbox=[p.lon-d,p.lat-d,p.lon+d,p.lat+d].join(",");
+    const src="https://www.openstreetmap.org/export/embed.html?bbox="+bbox+"&layer=mapnik&marker="+p.lat+","+p.lon;
+    if($("mapBox").dataset.src!==src){$("mapBox").dataset.src=src;
+      $("mapBox").innerHTML='<iframe title="نقشه" loading="lazy" src="'+src+'"></iframe>';}
+    $("pins").innerHTML=places.map((x,i)=>'<div class="pin">📍 <b>'+esc(x.name.slice(0,110))+"</b><br>"+
+      '<span class="mono">'+x.lat.toFixed(5)+", "+x.lon.toFixed(5)+"</span> "+
+      '<a target="_blank" href="https://www.openstreetmap.org/?mlat='+x.lat+"&mlon="+x.lon+"#map=16/"+x.lat+"/"+x.lon+'">باز کردن در نقشه بزرگ ↗</a>'+
+      (x.web?' · <a target="_blank" href="'+esc(x.web)+'">وب‌سایت رسمی ↗</a>':"")+"</div>").join("");
+  }
+  // cards
+  let ch="",title="نتیجه‌ها";
+  if(S.profiles.length){title="👤 حساب‌های پیدا‌شده";
+    ch='<div class="pcards">'+S.profiles.map(pr=>
+      '<div class="pcard"><img class="av" src="'+esc(pr.avatar||favicon(pr.url))+'" onerror="this.style.display=\'none\'">'+
+      '<span class="nm">'+esc(pr.site)+'</span> '+
+      (pr.cls==="confirmed"?'<span class="tag fact">✔ قطعاً هست</span>':'<span class="tag inference">؟ محتمل</span>')+
+      "<p>"+esc(pr.detail||"پروفایل عمومی پیدا شد.")+"</p>"+
+      '<a class="open" target="_blank" href="'+esc(pr.url)+'">باز کردن پروفایل ↗</a></div>').join("")+"</div>";
+  }
+  if(S.emailInfo){const e=S.emailInfo;title="✉️ نتیجه ایمیل";
+    const yn=v=>v?'<span class="ok">✔ دارد</span>':'<span class="bad">✘ ندارد</span>';
+    ch='<div class="pcards">'+
+    '<div class="pcard"><span class="nm">سرور ایمیل (MX)</span><p>'+yn(e.mx)+"<br>"+esc(e.mx||"این دامنه ایمیل دریافت نمی‌کند.")+"</p></div>"+
+    '<div class="pcard"><span class="nm">ضدجعل SPF</span><p>'+yn(e.spf)+"</p></div>"+
+    '<div class="pcard"><span class="nm">ضدجعل DMARC</span><p>'+yn(e.dmarc)+"</p></div>"+
+    '<div class="pcard"><span class="nm">عکس Gravatar</span><p>'+(e.gravatar?'<span class="ok">✔ پروفایل عمومی دارد</span>':'<span class="warn">پیدا نشد</span>')+"</p></div></div>";
+  }
+  if(S.imageInfo){const im=S.imageInfo;title="🖼️ نتیجه عکس";
+    ch=(im.preview?'<img class="preview" src="'+im.preview+'">':"")+
+    '<div class="kv"><div><b>فایل</b>'+esc(im.name)+" ("+im.sizeKB+' KB)</div>'+
+    '<div><b>دوربین</b>'+esc(im.camera||"ثبت نشده")+"</div>"+
+    '<div><b>زمان ثبت</b>'+esc(im.dt||"ثبت نشده")+"</div>"+
+    '<div><b>مکان GPS</b>'+(im.gps?('<span class="ok">✔ هست — روی نقشه بالا</span><br><span class="mono">'+im.gps.lat.toFixed(5)+", "+im.gps.lon.toFixed(5)+"</span>"):'<span class="bad">✘ داخل عکس نیست</span>')+"</div>"+
+    '<div><b>متن خوانده‌شده از تابلو</b>'+esc(im.ocr||"متنی خوانده نشد")+"</div>"+
+    (im.texts&&im.texts.length?'<div><b>متن جاسازی‌شده</b>'+esc(im.texts.join(" | "))+"</div>":"")+"</div>";
+  }
+  if(S.shadowInfo){const sh=S.shadowInfo;title="🌗 نتیجه سایه";
+    const toMin=t=>{const[a,b]=String(t).split(":").map(Number);return a*60+b;};
+    let tl='<div class="timeline">';
+    for(const r of sh.ranges){const a=toMin(r.start),b=Math.max(a+8,toMin(r.endT));
+      tl+='<div class="range" style="left:'+(a/14.4)+'%;width:'+((b-a)/14.4)+'%"></div>'+
+          '<span style="left:'+(a/14.4)+'%">'+r.start+" UTC</span>";}
+    if(sh.day.sunrise!=="—")tl+='<div class="mark" style="left:'+(toMin(sh.day.sunrise)/14.4)+'%"></div><span style="left:'+(toMin(sh.day.sunrise)/14.4)+'%">طلوع '+sh.day.sunrise+"</span>";
+    if(sh.day.sunset!=="—")tl+='<div class="mark" style="left:'+(toMin(sh.day.sunset)/14.4)+'%"></div><span style="left:'+(toMin(sh.day.sunset)/14.4)+'%">غروب '+sh.day.sunset+"</span>";
+    tl+="</div>";
+    ch=tl+'<p class="sub">نوار سبز = ساعت‌هایی که سایه دقیقاً با جهت داده‌شده جور است (UTC؛ تهران = +۳:۳۰). ظهر خورشیدی '+sh.day.noon+" UTC، بیشینه ارتفاع خورشید "+sh.day.maxElev+"°.</p>"+
+      sh.ranges.map(r=>'<div class="pin">🕐 <b>'+r.start+(r.endT!==r.start?" تا "+r.endT:"")+" UTC</b> — آزیموت خورشید "+r.az+"°، ارتفاع "+r.elev+"°</div>").join("");
+  }
+  $("cardsTitle").textContent=title;
+  $("cardsCard").classList.toggle("hidden",!ch);
+  if(ch)$("cards").innerHTML=ch;
+}
+
 function render(){
   if(!S)return;
   $("stTasks").textContent=S.done+"/"+S.tasks.length;
@@ -731,6 +882,7 @@ function render(){
     S.findings.map(f=>"<tr><td>"+esc(f.title)+'</td><td class="mono">'+esc(f.source)+
       '</td><td class="mono">'+esc(f.hash)+"</td></tr>").join("")+"</table>"
     :'<p class="sub">—</p>';
+  renderSummary();
   const cov=Object.entries(S.coverage);
   $("coverage").innerHTML=cov.length?cov.map(([k,v])=>'<div class="task"><b>'+esc(k)+"</b>: "+v+" تسک</div>").join(""):'<p class="sub">—</p>';
 }
@@ -748,7 +900,7 @@ function reportHtml(){
   'h1{font-size:24px}.sub{color:#a1a1a6}</style>'+
   "<h1>گزارش موتور اوسینت</h1><p class='sub'>هدف: "+esc(S.goal)+"<br>زمان: "+esc(S.started.toLocaleString("fa-IR"))+
   "<br>تسک: "+S.tasks.length+" | یافته: "+S.findings.length+" | منبع مستقل: "+S.sources.size+"</p>"+
-  "<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
+  "<h2>خلاصه</h2><p>"+esc(S.verdict||"")+"</p>"+(S.places&&S.places.length?"<p>نقشه: <a href=\"https://www.openstreetmap.org/?mlat="+S.places[0].lat+"&mlon="+S.places[0].lon+"\">"+esc(S.places[0].name)+"</a></p>":"")+"<h2>هدف‌ها و اثبات</h2><ul>"+goals+"</ul>"+
   "<h2>تسک‌ها (برنامه‌ریز و عنکبوت نشونه‌ها)</h2><ul>"+tasks+"</ul>"+
   "<h2>یافته‌ها و دفتر شواهد</h2><table><tr><th>یافته</th><th>جزئیات</th><th>نوع</th><th>اطمینان</th><th>منبع</th><th>هش</th></tr>"+rows+"</table>"+
   "<p class='sub'>فقط اطلاعات عمومی بررسی شده است. یکسان بودن نام کاربری ثابت نمی‌کند حساب‌ها مال یک نفرند؛ موارد «محتمل» نیازمند باز کردن دستی‌اند.</p></html>";
@@ -778,9 +930,27 @@ $("tabs").addEventListener("click",e=>{
   document.querySelectorAll("[data-form]").forEach(f=>f.classList.toggle("hidden",f.dataset.form!==mode));
 });
 $("shDate").value=new Date().toISOString().slice(0,10);
+document.querySelectorAll("[data-ex]").forEach(b=>b.onclick=()=>{$("smartInput").value=b.dataset.ex;$("smartInput").focus();});
+function detectMode(v,file){
+  v=(v||"").trim();
+  if(file)return{mode:"image"};
+  if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v))return{mode:"email",value:v};
+  const sh=v.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*,\s*(\d{4}-\d{2}-\d{2})\s*,\s*(\d+(?:\.\d+)?)(?:\s*,\s*(\d+(?:\.\d+)?))?$/);
+  if(sh)return{mode:"shadow",lat:sh[1],lon:sh[2],date:sh[3],az:sh[4],ratio:sh[5]||""};
+  if(/^https?:\/\//i.test(v))return{mode:"image",value:v};
+  if(/\s/.test(v)||/[\u0600-\u06FF]/.test(v))return{mode:"place",value:v};
+  return{mode:"username",value:v.replace(/^@+/,"")};
+}
 $("runBtn").onclick=async()=>{
   const btn=$("runBtn");btn.disabled=true;
   try{
+    const det=detectMode($("smartInput").value,$("smartFile").files[0]);mode=det.mode;
+    if(det.mode==="username")$("inUser").value=det.value;
+    if(det.mode==="email")$("inEmail").value=det.value;
+    if(det.mode==="place")$("inPlace").value=det.value;
+    if(det.mode==="image"){$("inImgUrl").value=det.value||"";}
+    if(det.mode==="shadow"){$("shLat").value=det.lat;$("shLon").value=det.lon;$("shDate").value=det.date;$("shAz").value=det.az;$("shRatio").value=det.ratio;}
+    $("status").textContent="تشخیص دادم: "+({username:"نام کاربری",email:"ایمیل",place:"مکان",image:"عکس",shadow:"سایه"}[det.mode])+" — در حال بررسی…";
     if(mode==="username"){
       const u=$("inUser").value.trim().replace(/^@/,"");
       if(!u)throw new Error("نام کاربری را وارد کن");
@@ -797,7 +967,7 @@ $("runBtn").onclick=async()=>{
       S=newState("مکان: "+q);
       spawn("place","جست‌وجوی مکان "+q,0,t=>taskPlace(q,t));
     }else if(mode==="image"){
-      const f=$("inFile").files[0];const url=$("inImgUrl").value.trim();
+      const f=$("smartFile").files[0]||$("inFile").files[0];const url=$("inImgUrl").value.trim();
       if(!f&&!url)throw new Error("عکس انتخاب کن یا لینک عمومی بده");
       if(url&&!guard0(url))throw new Error("لینک عکس عمومی و معتبر نیست");
       S=newState("عکس"+(f?": "+f.name:""));
@@ -814,7 +984,7 @@ $("runBtn").onclick=async()=>{
     }
     $("status").textContent="تحقیق در حال اجراست؛ تسک‌ها و نشونه‌ها زنده اضافه می‌شوند…";
     render();await runQueue();render();
-    $("status").textContent="تمام شد: "+S.findings.length+" یافته از "+S.tasks.length+" تسک. گزارش کامل را می‌توانی دانلود کنی.";
+    $("status").textContent="تمام شد ✅ جواب ساده پایین آمده؛ جزئیات فنی اگر خواستی در بخش بسته‌ی زیر است.";
   }catch(err){$("status").textContent="⚠ "+(err.message||err);}
   btn.disabled=false;
 };
