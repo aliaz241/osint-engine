@@ -137,6 +137,11 @@ details.raw{margin-top:14px}details.raw>summary{cursor:pointer;font-weight:900;p
 <div class="stat"><b id="stSrc">0</b>منبع مستقل</div>
 </div></div>
 
+<div class="card hidden" id="agentCard"><h2>🤖 ایجنت برنامه‌ریز — زنده</h2>
+<p class="sub">ایجنت هدف را به تسک‌های ریز می‌شکند، هر نشونه‌ی تازه تسک جدید می‌سازد و یافته‌ها همان لحظه اینجا می‌آیند.</p>
+<h3>صف تسک‌ها</h3><div id="agentQueue" class="log">—</div>
+<h3>جریان یافته‌ها</h3><div id="agentStream" class="log">—</div>
+<h3>دلیل ایجنت (ساده)</h3><div id="agentLog" class="log">—</div></div>
 <div class="card hidden" id="summaryCard"><h2>✅ خلاصه نتیجه — چی پیدا شد، چی نشد؟</h2><div id="summary"></div></div>
 <div class="card hidden" id="mapCard"><h2>🗺️ نقشه</h2><div class="mapbox" id="mapBox"></div><div id="pins"></div></div>
 <div class="card hidden" id="faceCard"><h2>🧑 اسکن چهره (محلی)</h2><div id="faces"></div><p class="sub">تشخیص چهره روی همین دستگاه انجام می‌شود؛ عکس و داده چهره به هیچ سرور یا دیتابیس بیرونی ارسال نمی‌شود و شخص ناشناس از بیرون شناسایی نمی‌شود. برچسب شخص را در پرونده خودت تعیین می‌کنی تا چهره‌ها از هم جدا شوند.</p></div>
@@ -227,7 +232,7 @@ return x.map(v=>[0,8,16,24].map(sh=>((v>>sh)&255).toString(16).padStart(2,"0")).
 
 /* ---------- engine state ---------- */
 let S=null;
-function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],faces:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set()};}
+function newState(goal){return{goal,findings:[],tasks:[],queue:[],seen:new Set(),nodes:new Map(),edges:[],enodes:new Map(),eedges:[],goals:[],coverage:{},guard:[],sources:new Set(),done:0,total:0,started:new Date(),profiles:[],faces:[],places:[],emailInfo:null,imageInfo:null,shadowInfo:null,counts:null,verdict:'',cats:{identity:[],accounts:[],links:[],contact:[],location:[],activity:[],images:[],domains:[]},catSeen:new Set(),agentLog:[]};}
 function node(id,label,kind){if(!S.nodes.has(id))S.nodes.set(id,{id,label,kind:kind||"asset"});}
 function edge(a,b,rel){S.edges.push({a,b,rel});}
 function enode(id,label){if(!S.enodes.has(id))S.enodes.set(id,{id,label});}
@@ -258,6 +263,12 @@ async function finding(title,detail,kind,conf,source){
   try{if(/^https?:/.test(source))S.sources.add(new URL(source).hostname);}catch(e){}
   render();
 }
+function agentSay(msg){if(S){S.agentLog.push(msg);if(S.agentLog.length>80)S.agentLog.shift();}renderAgent();}
+function renderAgent(){const c=$("agentCard");if(!c||!S)return;c.classList.toggle("hidden",!S.tasks.length);
+ const q=$("agentQueue"),st=$("agentStream"),lg=$("agentLog");if(!q)return;
+ q.innerHTML=S.tasks.slice(-30).map(t=>(t.status==="تمام"?"✅":t.status==="در حال اجرا"?"⏳":"🕐")+" "+esc(t.label)+" <span class='sub'>("+esc(t.status)+")</span>").join("<br>")||"—";
+ st.innerHTML=S.findings.slice(-20).reverse().map(f=>"• <b>"+esc(f.title)+"</b> <span class='sub'>"+f.conf+"٪</span>").join("<br>")||"هنوز یافته‌ای نیست…";
+ lg.innerHTML=(S.agentLog||[]).slice(-20).map(esc).join("<br>")||"—";}
 function spawn(skill,label,depth,fn,parentId){
   const key=skill+"|"+label;
   if(S.seen.has(key)||depth>2||S.tasks.length>=70)return null;
@@ -267,15 +278,15 @@ function spawn(skill,label,depth,fn,parentId){
   enode(t.id,skill+": "+label.slice(0,34));
   if(parentId)S.eedges.push({a:parentId,b:t.id,rel:"spawns"});
   S.coverage[skill]=(S.coverage[skill]||0)+1;
-  render();return t;
+  agentSay("تسک تازه ساختم: "+label+(depth?" (از یک نشونه‌ی پیدا‌شده)":""));render();return t;
 }
 async function runQueue(){
   while(S.queue.length){
     const batch=S.queue.splice(0,4);
     await Promise.all(batch.map(async t=>{
-      t.status="در حال اجرا";render();
+      t.status="در حال اجرا";agentSay("دارم اجرا می‌کنم: "+t.label);render();
       try{await t.fn(t);}catch(e){await finding("خطای تسک "+t.label,String(e&&e.message||e),"unknown",0,"about:task");}
-      t.status="تمام";S.done++;render();
+      t.status="تمام";S.done++;agentSay("تمام شد: "+t.label+" — تا اینجا "+S.findings.length+" یافته دارم.");render();
     }));
   }
 }
@@ -1109,7 +1120,7 @@ function renderSummary(){
   if(ch)$("cards").innerHTML=ch;
 }
 
-function render(){
+function render(){renderAgent();
   if(!S)return;
   $("stTasks").textContent=S.done+"/"+S.tasks.length;
   $("stFind").textContent=S.findings.length;
