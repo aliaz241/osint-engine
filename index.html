@@ -255,6 +255,7 @@ function classify(site,u,r){
 async function taskUsername(u,t){
   const g1=goalAdd("پیدا کردن حساب‌های عمومی نام کاربری «"+u+"»");
   const g2=goalAdd("استخراج نشونه‌های پروفایل «"+u+"» و تعقیب آن‌ها");
+  const tasksBefore=S.tasks.length;
   node("user:"+u,"👤 "+u);
   let confirmed=0,probable=0,absent=0,unknown=0;
   const counted=new Set();
@@ -279,6 +280,12 @@ async function taskUsername(u,t){
       j=>j&&j.id?{d:"کارما: "+(j.karma??"—")+" | ساخته‌شده: "+new Date((j.created||0)*1000).toISOString().slice(0,10)}:null],
     ["DockerHub","https://hub.docker.com/v2/users/"+encodeURIComponent(u)+"/",
       j=>j.username||j.id?{d:"شناسه Docker Hub: "+(j.username||j.id)}:null],
+    ["WordPress","https://public-api.wordpress.com/rest/v1.1/sites/"+encodeURIComponent(u)+".wordpress.com",
+      j=>j&&j.name?{d:"عنوان سایت: "+j.name+" | "+(j.URL||"")}:null],
+    ["SoundCloud","https://soundcloud.com/oembed?format=json&url="+encodeURIComponent("https://soundcloud.com/"+u),
+      j=>j&&(j.author_name||j.title)?{d:"نام: "+(j.author_name||j.title)}:null],
+    ["Vimeo","https://vimeo.com/api/oembed.json?url="+encodeURIComponent("https://vimeo.com/"+u),
+      j=>j&&(j.author_name||j.title)?{d:"نام: "+(j.author_name||j.title)}:null],
   ];
   const apiVerdict={};
   await pool(apis,4,async([name,url,fmt])=>{
@@ -321,7 +328,7 @@ async function taskUsername(u,t){
     "یکسان بودن نام کاربری ثابت نمی‌کند همه حساب‌ها مال یک نفرند.",
     "inference",75,"about:summary");
   if(confirmed+probable>0)goalProve(g1);
-  goalProve(g2);
+  if(S.tasks.length>tasksBefore)goalProve(g2);
 }
 function spiderFromHtml(html,baseUrl,t,depth){
   const emails=[...new Set((html.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)||[]))]
@@ -422,7 +429,19 @@ async function taskPlace(q,t){
       "fact",90,url);
     if(web)spawnDomain(web,t,1);
   }
-  goalProve(pg1);goalProve(pg2);
+  goalProve(pg1);
+  if(S.tasks.length>1)goalProve(pg2);
+  // Wikipedia (fa then en) for context
+  for(const lang of ["fa","en"]){
+    const wurl="https://"+lang+".wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=1&srsearch="+encodeURIComponent(q);
+    const wr=await httpGet(wurl,{timeout:12000});
+    try{const wj=JSON.parse(wr.body);const hit=wj.query&&wj.query.search&&wj.query.search[0];
+      if(hit){const clean=String(hit.snippet||"").replace(/<[^>]+>/g,"");
+        node("wiki:"+lang,"📖 "+hit.title);edge("place:"+q,"wiki:"+lang,"wikipedia");
+        await finding("ویکی‌پدیا ("+lang+"): "+hit.title,clean+" | https://"+lang+".wikipedia.org/wiki/"+encodeURIComponent(hit.title.replace(/ /g,"_")),"fact",85,wurl);
+        break;}
+    }catch(e){}
+  }
 }
 async function reverseGeo(lat,lon,t){
   const url="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+lat+"&lon="+lon;
@@ -511,7 +530,7 @@ async function ocrImage(file){
       sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
       sc.onload=res;sc.onerror=()=>rej(new Error("OCR library failed to load"));
       document.head.appendChild(sc);
-      setTimeout(()=>rej(new Error("OCR library timeout")),30000);
+      setTimeout(()=>rej(new Error("OCR library timeout")),20000);
     });
   }
   const worker=await Tesseract.createWorker(["eng","fas"]);
@@ -565,7 +584,7 @@ async function taskImage(file,imgUrl,t){
     }
     try{
       const ocr=await Promise.race([ocrImage(file),
-        new Promise((_,rej)=>setTimeout(()=>rej(new Error("OCR timeout")),90000))]);
+        new Promise((_,rej)=>setTimeout(()=>rej(new Error("OCR timeout")),60000))]);
       if(ocr.text){
         await finding("متن خوانده‌شده از عکس (OCR)",ocr.text.slice(0,500),
           ocr.conf>=60?"fact":"inference",Math.max(30,ocr.conf),"about:ocr");
@@ -643,9 +662,19 @@ async function taskShadow(lat,lon,dateStr,shadowAz,ratio,t){
         (elevTarget?" | ارتفاع هدف از نسبت سایه: "+elevTarget.toFixed(1)+"°":""),
         "inference",elevTarget?78:62,"about:solar");
     goalProve(sg1);
-  } else await finding("زمان سازگار","با این جهت سایه"+(elevTarget?" و نسبت طول":"")+" در آن روز و مکان زمانی پیدا نشد؛ جهت سایه یا تاریخ را بازبینی کن","unknown",55,"about:solar");
-  spawn("place","راستی‌آزمایی مختصات سایه روی نقشه",1,tt=>reverseGeo(lat,lon,tt),t&&t.id);
-  goalProve(sg2);
+  } else {
+    let best=null;
+    for(let m=0;m<1440;m++){const p=sunPos(lat,lon,new Date(base.getTime()+m*60000));
+      if(p.elev<=0)continue;
+      const dAz=Math.abs(((p.az-sunAzTarget+540)%360)-180);
+      const score=dAz+(elevTarget?Math.abs(p.elev-elevTarget):0);
+      if(!best||score<best.score)best={score,t:fmtMin(m),az:p.az.toFixed(1),elev:p.elev.toFixed(1)};}
+    await finding("زمان سازگار دقیق پیدا نشد",
+      "با این جهت سایه"+(elevTarget?" و نسبت طول":"")+" زمان دقیقی نیست."+
+      (best?" نزدیک‌ترین زمان UTC "+best.t+" است (آزیموت خورشید "+best.az+"°، ارتفاع "+best.elev+"°)؛ جهت سایه/نسبت/تاریخ را بازبینی کن.":""),
+      "unknown",55,"about:solar");
+  }
+  spawn("place","راستی‌آزمایی مختصات سایه روی نقشه",1,async tt=>{await reverseGeo(lat,lon,tt);goalProve(sg2);},t&&t.id);
 }
 
 /* ---------- render ---------- */
