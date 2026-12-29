@@ -11,3 +11,10 @@ GeoCLIP واقعی نصب نیست (مدل سنگین/حافظه محدود)؛ �
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ./ensure.sh   # سپس http://localhost:8765
 ```
+
+## اجرا روی گیت‌هاب (GitHub Actions)
+تب **Actions** → **OSINT Engine** → **Run workflow** → نوع (`username`/`email`/`place`/`domain`/`image`/`shadow`) و هدف را بده.
+Maigret، Sherlock، Holehe و RapidOCR روی رانر گیت‌هاب نصب و اجرا می‌شوند؛ در پایان از بخش **Artifacts** فایل `osint-report` را دانلود و `report.html` را باز کن.
+برای سایه هدف این قالب است: `lat,lon,YYYY-MM-DD,shadow_az,shadow_ratio` و برای عکس، لینک عمومی عکس.
+رابط کنسول روی GitHub Pages منتشر می‌شود؛ Pages فقط رابط است و اجرای واقعی در Actions انجام می‌شود.
+فقط اطلاعات عمومی؛ هم‌نامی اثبات یک شخص بودن نیست.
