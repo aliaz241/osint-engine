@@ -103,7 +103,7 @@ details.raw>summary{cursor:pointer;font-weight:750;padding:14px 16px;background:
 @media(max-width:1000px){#formCard,#caseCard,#agentCard,#summaryCard,#mapCard,#faceCard{grid-column:1/-1}.stats{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}}
 @media(max-width:760px){.layout{grid-template-columns:1fr}aside{position:fixed;inset-inline-start:0;top:0;bottom:0;width:250px;z-index:50;transform:translateX(105%);transition:.25s;box-shadow:0 0 40px rgba(0,0,0,.25)}html[dir=rtl] aside{transform:translateX(105%)}aside.open{transform:none!important}main{padding:0 14px 50px}.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}.topsearch{max-width:none}}
 </style>
-<div id="gate" style="position:fixed;inset:0;background:#0a0a0c;z-index:99;display:flex;align-items:center;justify-content:center;padding:20px">
+<div id="gate" style="position:fixed;inset:0;background:#0a0a0c;z-index:99;display:none;align-items:center;justify-content:center;padding:20px">
 <div class="card" style="max-width:380px;width:100%;text-align:center">
 <div class="logo">OSINT<span>.</span></div>
 <p class="sub" id="gateText">برای ورود رمز را وارد کن.</p>
@@ -1676,7 +1676,10 @@ function renderGallery(){
 const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d;}catch(e){return d;}},
 set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}};
 async function passHash(pw){return sha256("osint-gate|"+pw);}
+const PASSWORD_GATE_ENABLED=false; // موقتاً غیرفعال — برای فعال‌سازی دوباره true کن
 async function gateInit(){
+  if(!PASSWORD_GATE_ENABLED){$("gate").style.display="none";return;}
+  $("gate").style.display="flex";
   const stored=LS.get("osintPassHash",null);
   if(!stored)$("gateText").textContent="اولین ورود: رمز خودت را تعیین کن. از این به بعد سایت فقط با همین رمز باز می‌شود.";
   $("gateBtn").onclick=async()=>{
